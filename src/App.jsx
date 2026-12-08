@@ -37,6 +37,8 @@ export default function App() {
   const [tab, setTab] = useState('deck');
   // null = the live world map, otherwise the city map for that city.
   const [mapCity, setMapCity] = useState(null);
+  // Signed-out visitors can browse the live world map before creating a player.
+  const [publicWorld, setPublicWorld] = useState(false);
   const [chatId, setChatId] = useState(null);
   const [overlay, setOverlay] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -228,7 +230,20 @@ export default function App() {
     return (
       <div className="app-shell">
         <div className="frame">
-          <AuthScreen onAuthed={handleAuthed} toast={pushToast} />
+          {publicWorld ? (
+            <>
+              <button type="button" className="world-ghost" onClick={() => setPublicWorld(false)}>
+                ← BACK TO SIGN IN
+              </button>
+              <WorldMapScreen variant="public" toast={pushToast} />
+            </>
+          ) : (
+            <AuthScreen
+              onAuthed={handleAuthed}
+              toast={pushToast}
+              onExplore={() => setPublicWorld(true)}
+            />
+          )}
         </div>
         <Toasts toasts={toasts} />
       </div>
