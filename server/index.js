@@ -449,6 +449,8 @@ app.post('/api/demo/start', (req, res) => {
 
   res.status(201).json({ token, daily, ...playerState(player) });
 });
+
+app.post('/api/auth/login', (req, res) => {
   const rawName = String(req.body?.name || '').trim();
   const code = String(req.body?.code || '').trim();
   const nameKey = rawName.toLowerCase();
