@@ -48,6 +48,14 @@ export async function api(path, { method = 'GET', body } = {}) {
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Photos are served behind the session token, so image URLs carry it. */
+export function photoSrc(url) {
+  if (!url) return '';
+  const token = getToken();
+  if (!token) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}t=${encodeURIComponent(token)}`;
+}
+
 export const THEMES = [
   { id: 'neon', label: 'Neon Arcade' },
   { id: 'midnight', label: 'Midnight' },

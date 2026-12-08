@@ -21,6 +21,15 @@ import {
 } from './billing.js';
 import { NO_PHOTO_POLICY, profileMeta, validateProfilePatch } from './profile.js';
 import {
+  acceptCapture,
+  confirmPhoto,
+  deletePhoto,
+  issueChallenge,
+  photoMeta,
+  readPhoto,
+  requireConfirmedPhoto,
+} from './photos.js';
+import {
   EVENT_META,
   createEvent,
   listEvents,
@@ -163,6 +172,7 @@ function publicPlayer(player) {
     id: player.id,
     name: player.name,
     avatar: player.avatar,
+    photo: photoMeta(player),
     bio: player.bio || '',
     archetype: player.archetype,
     stats: player.stats,
@@ -391,7 +401,7 @@ function shopState() {
 
 /* --------------------------------------------------------------------- deck */
 
-app.get('/api/deck', auth, requireMembership, (req, res) => {
+app.get('/api/deck', auth, requireMembership, requireConfirmedPhoto, (req, res) => {
   const player = req.player;
   const s = ensureSettings(player);
   const a = ensureActivityProfile(player);
@@ -424,7 +434,7 @@ app.get('/api/deck', auth, requireMembership, (req, res) => {
   });
 });
 
-app.post('/api/swipe', auth, requireMembership, (req, res) => {
+app.post('/api/swipe', auth, requireMembership, requireConfirmedPhoto, (req, res) => {
   const player = req.player;
   const charId = String(req.body?.charId || '');
   const dir = String(req.body?.dir || '');
@@ -501,12 +511,12 @@ app.post('/api/swipe', auth, requireMembership, (req, res) => {
 
 /* ------------------------------------------------------------------ matches */
 
-app.get('/api/matches', auth, requireMembership, (req, res) => {
+app.get('/api/matches', auth, requireMembership, requireConfirmedPhoto, (req, res) => {
   const player = req.player;
   res.json({ matches: playerMatches(player).map(matchSummary) });
 });
 
-app.get('/api/matches/:id', auth, requireMembership, (req, res) => {
+app.get('/api/matches/:id', auth, requireMembership, requireConfirmedPhoto, (req, res) => {
   const player = req.player;
   const match = db.matches[req.params.id];
   if (!match || match.playerId !== player.id) return fail(res, 404, 'no_match', 'Match not found.');
@@ -527,7 +537,7 @@ app.get('/api/matches/:id', auth, requireMembership, (req, res) => {
   });
 });
 
-app.post('/api/matches/:id/messages', auth, requireMembership, (req, res) => {
+app.post('/api/matches/:id/messages', auth, requireMembership, requireConfirmedPhoto, (req, res) => {
   const player = req.player;
   const match = db.matches[req.params.id];
   if (!match || match.playerId !== player.id) return fail(res, 404, 'no_match', 'Match not found.');
@@ -698,6 +708,46 @@ app.get('/api/meetups', auth, (req, res) => {
   res.json({ meetups: Object.values(a.meetups) });
 });
 
+/** Verified photos: camera-only capture, one-time challenge, confirmation. */
+app.post('/api/photos/challenge', auth, (req, res) => {
+  res.json(issueChallenge(req.player));
+});
+
+app.post('/api/photos/capture', auth, (req, res) => {
+  const result = acceptCapture(db, req.player, req.body || {});
+  if (result.error) return fail(res, 400, result.error.code, result.error.message);
+  persistNow();
+  res.json({ photo: result.photo, player: publicPlayer(req.player) });
+});
+
+app.post('/api/photos/confirm', auth, (req, res) => {
+  const result = confirmPhoto(req.player);
+  if (result.error) return fail(res, 400, result.error.code, result.error.message);
+  persistNow();
+  res.json({ photo: result.photo, player: publicPlayer(req.player) });
+});
+
+app.delete('/api/photos', auth, (req, res) => {
+  deletePhoto(db, req.player);
+  persistNow();
+  res.json({ photo: photoMeta(req.player), player: publicPlayer(req.player) });
+});
+
+app.get('/api/photo/:playerId', (req, res) => {
+  const header = req.headers.authorization || '';
+  const headerToken = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const token = headerToken || String(req.query.t || '');
+  const viewerId = token ? db.tokens[token] : null;
+  if (!viewerId) return fail(res, 401, 'unauthorized', 'Sign in to view photos.');
+  const target = db.players[String(req.params.playerId)];
+  const shot = target ? readPhoto(target) : null;
+  if (!shot) return fail(res, 404, 'no_photo', 'No photo for that person.');
+  res.setHeader('Content-Type', shot.mime);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(shot.buffer);
+});
+
 /**
  * The world map is public: every visitor, signed in or not, sees the live world
  * and every event people have placed on it.
@@ -727,7 +777,7 @@ app.get('/api/events', optionalAuth, (req, res) => {
   res.json({ events: listEvents(db, { cityId, viewerId: req.player ? req.player.id : null }) });
 });
 
-app.post('/api/events', auth, (req, res) => {
+app.post('/api/events', auth, requireConfirmedPhoto, (req, res) => {
   const result = validateEventInput(req.body || {});
   if (result.error) return fail(res, 400, result.error.code, result.error.message);
   const event = createEvent(req.player, result.value);
@@ -764,7 +814,7 @@ app.delete('/api/events/:id', auth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/meetups', auth, requireMembership, (req, res) => {
+app.post('/api/meetups', auth, requireConfirmedPhoto, requireMembership, (req, res) => {
   const player = req.player;
   const matchId = String(req.body?.matchId || '');
   const activityId = String(req.body?.activityId || '');

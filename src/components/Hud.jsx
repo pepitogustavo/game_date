@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { formatSeconds } from '../api.js';
+import { formatSeconds, photoSrc } from '../api.js';
 
 export default function Hud({ me, refreshMe, onOpenQuests, onOpenBilling }) {
   const { player, billing: membership } = me;
@@ -31,7 +31,13 @@ export default function Hud({ me, refreshMe, onOpenQuests, onOpenBilling }) {
     <header className="hud">
       <div className="hud-top">
         <div className="hud-id">
-          <span className="hud-avatar" aria-hidden="true">{player.avatar}</span>
+          {player.photo?.url ? (
+            <img className="hud-photo" src={photoSrc(player.photo.url)} alt="" draggable="false" />
+          ) : (
+            <span className="hud-avatar" aria-hidden="true">
+              {player.name.slice(0, 1).toUpperCase()}
+            </span>
+          )}
           <div className="hud-name-wrap">
             <span className="hud-name">{player.name}</span>
             <span className="hud-level pixel">LV {player.level}</span>
