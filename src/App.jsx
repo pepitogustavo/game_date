@@ -10,6 +10,7 @@ import ProfileScreen from './components/ProfileScreen.jsx';
 import MatchOverlay from './components/MatchOverlay.jsx';
 import Paywall from './components/Paywall.jsx';
 import MapScreen from './components/MapScreen.jsx';
+import WorldMapScreen from './components/WorldMapScreen.jsx';
 import PhotoCapture from './components/PhotoCapture.jsx';
 
 const TABS = [
@@ -34,6 +35,8 @@ export default function App() {
   const [me, setMe] = useState(null);
   const [booting, setBooting] = useState(true);
   const [tab, setTab] = useState('deck');
+  // null = the live world map, otherwise the city map for that city.
+  const [mapCity, setMapCity] = useState(null);
   const [chatId, setChatId] = useState(null);
   const [overlay, setOverlay] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -305,7 +308,22 @@ export default function App() {
                 />
               )}
               {tab === 'quests' && <QuestScreen me={me} applyState={applyState} toast={pushToast} />}
-              {tab === 'map' && <MapScreen me={me} applyState={applyState} toast={pushToast} />}
+              {tab === 'map' &&
+                (mapCity ? (
+                  <MapScreen
+                    me={me}
+                    applyState={applyState}
+                    toast={pushToast}
+                    initialCityId={mapCity}
+                    onBackToWorld={() => setMapCity(null)}
+                  />
+                ) : (
+                  <WorldMapScreen
+                    me={me}
+                    toast={pushToast}
+                    onOpenCity={(cityId) => setMapCity(cityId)}
+                  />
+                ))}
               {tab === 'profile' && (
                 <ProfileScreen
                   me={me}
