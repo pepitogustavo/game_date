@@ -199,12 +199,12 @@ async function main() {
   step('roster marks matched characters');
 
   // --- subscription plan is published and not faking payment
-  const health = await waitForServer();
-  assert.equal(health.price, '$12.99');
-  assert.equal(health.interval, 'month');
-  assert.equal(health.trialDays, 7);
-  assert.equal(health.billingConfigured, false, 'no Stripe keys in the test env');
-  step(`plan published: ${health.price}/${health.interval}, billing ${health.billingConfigured ? 'live' : 'preview'}`);
+  const healthPlan = await waitForServer();
+  assert.equal(healthPlan.price, '$12.99');
+  assert.equal(healthPlan.interval, 'month');
+  assert.equal(healthPlan.trialDays, 7);
+  assert.equal(healthPlan.billingConfigured, false, 'no Stripe keys in the test env');
+  step(`plan published: ${healthPlan.price}/${healthPlan.interval}, billing ${healthPlan.billingConfigured ? 'live' : 'preview'}`);
 
   const meBilling = await call('/api/me');
   assert.ok(meBilling.data.billing, 'billing state is exposed');
