@@ -103,5 +103,5 @@ export function validateProfilePatch(patch = {}) {
 }
 
 export function profileMeta() {
-  return { avatars: AVATARS, bioMax: BIO_MAX, noPhotoPolicy: NO_PHOTO_POLICY };
+  return { avatars: AVATARS, bioMax: BIO_MAX, photoFree: true, noPhotoPolicy: NO_PHOTO_POLICY };
 }
