@@ -140,8 +140,8 @@ a { color: var(--pink-dark); }
 }
 .hud-chip--pro {
   background: #fff7ed;
-  border-color: #fed7aa;
-  color: #b45309;
+  border-color: #fed7aa !important;
+  color: #b45309 !important;
 }
 .hud-chip--pro .hud-chip-value,
 .hud-chip--pro .hud-chip-label { color: #b45309; }
@@ -594,7 +594,7 @@ a { color: var(--pink-dark); }
 .theme-row { background: transparent; }
 
 .photo-panel-body { color: var(--muted); }
-.photo-status { color: var(--online); font-weight: 700; font-size: 0.78rem; }
+.photo-status { color: #15803d; font-weight: 700; font-size: 0.78rem; }
 .photo-panel-actions { background: transparent; }
 
 .billing-card { border-radius: var(--radius); }
