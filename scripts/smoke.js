@@ -304,6 +304,14 @@ async function main() {
   assert.equal((await call('/api/me')).data.player.coins, coinsBeforeTask + 15, 'first completion pays coins');
   step(`task scored ${task.data.results.length} characters (top ${top.character.name} ${top.score}%)`);
 
+  // A finished task must be able to lead to a real date, so the characters you
+  // already matched are always part of the results (even outside the top four).
+  assert.ok(
+    task.data.results.some((r) => r.charId === matches.data.matches[0].character.id),
+    'matched characters are listed in task results so a date can be planned',
+  );
+  step('task results include your match, ready for PLAN DATE');
+
   const repeatTask = await call('/api/activities/coffee/task', {
     method: 'POST',
     body: { answers: coffee.questions.map(() => 1) },

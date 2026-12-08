@@ -374,7 +374,7 @@ export function similarityFor(player, charId, activityId) {
   return { activityId, charId, score, matched, total: activity.questions.length, verdict, details };
 }
 
-export function activityState(player, characters) {
+export function activityState(player, characters, matchedCharIds = []) {
   const a = ensureActivityProfile(player);
   const city = CITIES_BY_ID[a.cityId];
 
@@ -391,11 +391,19 @@ export function activityState(player, characters) {
   const similarity = {};
   for (const activity of ACTIVITIES) {
     if (!progress[activity.id].completed) continue;
-    similarity[activity.id] = characters
+    const rows = characters
       .map((c) => ({ ...similarityFor(player, c.id, activity.id), character: { id: c.id, name: c.name, emoji: c.emoji, rarity: c.rarity } }))
       .filter(Boolean)
-      .sort((x, y) => y.score - x.score)
-      .slice(0, 4);
+      .sort((x, y) => y.score - x.score);
+    const top = rows.slice(0, 4);
+    // Your existing matches are always listed, so finishing a task can lead
+    // straight to a real date instead of only the four highest scorers.
+    for (const charId of matchedCharIds) {
+      if (top.some((r) => r.charId === charId)) continue;
+      const row = rows.find((r) => r.charId === charId);
+      if (row) top.push(row);
+    }
+    similarity[activity.id] = top;
   }
 
   return {

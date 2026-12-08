@@ -185,6 +185,11 @@ function playerMatches(player) {
     .sort((a, b) => (b.lastMessageAt || 0) - (a.lastMessageAt || 0));
 }
 
+/** Matched characters always appear in task results, so a date can be planned. */
+function activityStateFor(player) {
+  return activityState(player, CHARACTERS, playerMatches(player).map((m) => m.charId));
+}
+
 function matchSummary(match) {
   const character = CHARACTERS_BY_ID[match.charId];
   const last = match.messages[match.messages.length - 1];
@@ -247,7 +252,7 @@ function playerState(player) {
     achievements: achievementState(player),
     billing: membershipState(player),
     profile: profileMeta(),
-    activities: activityState(player, CHARACTERS),
+    activities: activityStateFor(player),
   };
 }
 
@@ -604,7 +609,7 @@ app.post('/api/quests/claim', auth, requireMembership, (req, res) => {
 /* -------------------------------------------------------------- activities */
 
 app.get('/api/activities', auth, (req, res) => {
-  res.json({ activities: activityState(req.player, CHARACTERS) });
+  res.json({ activities: activityStateFor(req.player) });
 });
 
 app.post('/api/activities/prefs', auth, (req, res) => {
@@ -634,7 +639,7 @@ app.post('/api/activities/:id/task', auth, requireMembership, (req, res) => {
   }
   persist();
 
-  const state = activityState(player, CHARACTERS);
+  const state = activityStateFor(player);
   return res.json({
     activities: state,
     results: state.similarity[value.activityId] || [],
@@ -646,7 +651,7 @@ app.post('/api/activities/:id/task', auth, requireMembership, (req, res) => {
 app.get('/api/map', auth, (req, res) => {
   const player = req.player;
   const a = ensureActivityProfile(player);
-  const state = activityState(player, CHARACTERS);
+  const state = activityStateFor(player);
   res.json({
     city: state.city,
     cities: state.cities,

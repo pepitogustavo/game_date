@@ -360,7 +360,12 @@ export default function MapScreen({ me, applyState, toast }) {
                   <li key={r.charId} className="result-row">
                     <span className="result-emoji" aria-hidden="true">{r.character.emoji}</span>
                     <div className="result-body">
-                      <strong>{r.character.name}</strong>
+                      <strong>
+                        {r.character.name}
+                        {matches.some((m) => m.character?.id === r.charId) ? (
+                          <span className="result-badge">MATCHED</span>
+                        ) : null}
+                      </strong>
                       <span className="result-verdict">{r.verdict} · {r.matched}/{r.total} answers</span>
                     </div>
                     <span className="result-score pixel">{r.score}%</span>
