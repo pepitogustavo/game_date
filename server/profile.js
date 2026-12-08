@@ -164,12 +164,6 @@ export function validateProfilePatch(patch = {}) {
 
   const next = {};
 
-  if (body.avatar !== undefined) {
-    const avatar = String(body.avatar);
-    if (!AVATARS.includes(avatar)) return bad('bad_avatar', 'Pick an avatar from the list.');
-    next.avatar = avatar;
-  }
-
   if (body.name !== undefined) {
     const name = String(body.name).trim();
     if (!/^[A-Za-z0-9 _-]{2,16}$/.test(name)) {
@@ -224,7 +218,6 @@ export function validateProfilePatch(patch = {}) {
 
 export function profileMeta() {
   return {
-    avatars: AVATARS,
     bioMax: BIO_MAX,
     interestsMax: INTERESTS_MAX,
     photoFree: false,

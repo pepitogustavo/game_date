@@ -1,21 +1,18 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 
-const AVATARS = ['🦊', '🐼', '🐸', '🦉', '🐯', '🐙', '🦄', '🐨', '🐺', '🐳', '🦖', '🐝', '🦋', '🐰'];
-
 const CLASSES = [
   { id: 'charmer', label: 'Charmer', emoji: '💖', stats: 'Charm 8 · Wit 6 · Adventure 5', blurb: 'Chemistry comes easy. Legendary cards notice you.' },
   { id: 'tactician', label: 'Tactician', emoji: '🧠', stats: 'Wit 8 · Charm 6 · Adventure 5', blurb: 'Read the card, pick the line, win the match.' },
   { id: 'explorer', label: 'Explorer', emoji: '🧭', stats: 'Adventure 8 · Charm 6 · Wit 5', blurb: 'Adventurous hearts always swipe back.' },
 ];
 
-const HIGHLIGHTS = ['🌍 Worldwide map', '📸 Photo-free profiles', '📅 Real meetups'];
+const HIGHLIGHTS = ['🌍 Worldwide map', '📸 Verified real photos', '📅 Real meetups'];
 
 export default function AuthScreen({ onAuthed, toast }) {
   const [mode, setMode] = useState('signup');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [avatar, setAvatar] = useState('🦊');
   const [archetype, setArchetype] = useState('charmer');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -27,7 +24,7 @@ export default function AuthScreen({ onAuthed, toast }) {
     setError('');
     try {
       const path = mode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
-      const body = mode === 'signup' ? { name, code, avatar, archetype } : { name, code };
+      const body = mode === 'signup' ? { name, code, archetype } : { name, code };
       const data = await api(path, { method: 'POST', body });
       toast?.(`Welcome, ${data.player.name}!`, 'level');
       await onAuthed(data);
