@@ -9,6 +9,8 @@ const CLASSES = [
   { id: 'explorer', label: 'Explorer', emoji: '🧭', stats: 'Adventure 8 · Charm 6 · Wit 5', blurb: 'Adventurous hearts always swipe back.' },
 ];
 
+const HIGHLIGHTS = ['🌍 Worldwide map', '📸 Photo-free profiles', '📅 Real meetups'];
+
 export default function AuthScreen({ onAuthed, toast }) {
   const [mode, setMode] = useState('signup');
   const [name, setName] = useState('');
@@ -39,8 +41,8 @@ export default function AuthScreen({ onAuthed, toast }) {
   return (
     <div className="auth">
       <header className="auth-hero">
-        <p className="pixel auth-kicker">INSERT HEART TO PLAY</p>
-        <h1 className="pixel auth-logo">
+        <p className="auth-kicker">INSERT HEART TO PLAY</p>
+        <h1 className="auth-logo">
           HEART<span>QUEST</span>
         </h1>
         <p className="auth-sub">
@@ -48,6 +50,11 @@ export default function AuthScreen({ onAuthed, toast }) {
           challenges, personality-driven mini-games, and immersive social quests designed to spark
           real connections.
         </p>
+        <ul className="auth-features">
+          {HIGHLIGHTS.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
       </header>
 
       <div className="auth-tabs" role="tablist">
