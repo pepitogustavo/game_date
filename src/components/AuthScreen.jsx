@@ -106,21 +106,11 @@ export default function AuthScreen({ onAuthed, toast }) {
         {mode === 'signup' && (
           <>
             <div className="field">
-              <span className="field-label">PICK YOUR AVATAR</span>
-              <div className="avatar-grid">
-                {AVATARS.map((a) => (
-                  <button
-                    key={a}
-                    type="button"
-                    className={`avatar-opt ${avatar === a ? 'is-active' : ''}`}
-                    onClick={() => setAvatar(a)}
-                    aria-label={`Avatar ${a}`}
-                    aria-pressed={avatar === a}
-                  >
-                    {a}
-                  </button>
-                ))}
-              </div>
+              <span className="field-label">YOUR PHOTO</span>
+              <p className="editor-hint">
+                No avatars and no AI images. Right after sign-up you take one real photo with your camera,
+                and it is checked before anyone can see it.
+              </p>
             </div>
 
             <div className="field">
