@@ -25,7 +25,7 @@ export default function Hud({ me, refreshMe, onOpenQuests, onOpenBilling }) {
   }, [full, remaining, refreshMe]);
 
   const xpPct = Math.min(100, Math.round((player.xpIntoLevel / player.xpForNext) * 100));
-  const hearts = Array.from({ length: player.energyMax }, (_, i) => i < player.energy);
+  const energyPct = Math.max(0, Math.min(100, Math.round((player.energy / player.energyMax) * 100)));
 
   return (
     <header className="hud">
@@ -70,15 +70,16 @@ export default function Hud({ me, refreshMe, onOpenQuests, onOpenBilling }) {
       </div>
 
       <div className="hud-hearts">
-        <div className="hearts" aria-label={`Hearts ${player.energy} of ${player.energyMax}`}>
-          {hearts.map((on, i) => (
-            <span key={i} className={`pip ${on ? 'is-on' : ''}`} aria-hidden="true">♥</span>
-          ))}
+        <div className="energy" aria-label={`Hearts ${player.energy} of ${player.energyMax}`}>
+          <span className="energy-icon" aria-hidden="true">♥</span>
+          <div className="energy-track">
+            <div className="energy-fill" style={{ width: `${energyPct}%` }} />
+          </div>
+          <span className="energy-value">
+            {player.energy}/{player.energyMax}
+          </span>
         </div>
-        <span className="hearts-meta">
-          {player.energy}/{player.energyMax}
-          {!full && <em> · next in {formatSeconds(remaining)}</em>}
-        </span>
+        {!full && <span className="energy-next">next in {formatSeconds(remaining)}</span>}
       </div>
     </header>
   );
