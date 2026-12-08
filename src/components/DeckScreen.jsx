@@ -142,6 +142,18 @@ export default function DeckScreen({ me, applyState, toast, refreshMe, onMatch }
     }
   }
 
+  async function toggleSimilar() {
+    try {
+      const next = !deck?.filters?.similarOnly;
+      const data = await api('/api/settings', { method: 'PATCH', body: { similarOnly: next } });
+      applyState(data);
+      await load();
+      toast(next ? 'Showing people who share your interests' : 'Showing everyone again', 'info');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
   if (loading) {
     return (
       <div className="deck-loading">
@@ -169,6 +181,22 @@ export default function DeckScreen({ me, applyState, toast, refreshMe, onMatch }
       <div className="deck-meta">
         <span className="pixel deck-count">{cards.length} CARDS LEFT</span>
         <span className="deck-hint">drag · ← pass · → like · ↑ super</span>
+      </div>
+
+      <div className="deck-filters">
+        <button
+          type="button"
+          className={`filter-chip ${deck?.filters?.similarOnly ? 'is-on' : ''}`}
+          onClick={toggleSimilar}
+          aria-pressed={Boolean(deck?.filters?.similarOnly)}
+        >
+          ✦ SIMILAR TO YOU
+        </button>
+        <span className="deck-hint">
+          {deck?.filters?.similarOnly
+            ? `${cards.length} people share your interests`
+            : 'filter to people who answered like you'}
+        </span>
       </div>
 
       <div className="stack">
@@ -210,6 +238,17 @@ export default function DeckScreen({ me, applyState, toast, refreshMe, onMatch }
               </div>
               <p className="card-tagline">{current.tagline}</p>
               <p className="card-bio">{current.bio}</p>
+
+              {current.sharedInterests?.length ? (
+                <div className="shared-row">
+                  <span className="shared-label">You both like</span>
+                  {current.sharedInterests.map((interest) => (
+                    <span key={interest.id} className="shared-chip">
+                      {interest.icon} {interest.label}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
 
               <div className="tags">
                 {current.tags.map((tag) => (

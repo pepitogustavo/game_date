@@ -3,7 +3,7 @@ import { api, formatSeconds } from '../api.js';
 
 export default function QuestScreen({ me, applyState, toast }) {
   const [busy, setBusy] = useState('');
-  const { player, quests = [], achievements = [], shop } = me;
+  const { player, quests = [], achievements = [], shop, dailyTasks } = me;
   const energyFull = player.energy >= player.energyMax;
 
   async function claim(quest) {
@@ -36,6 +36,37 @@ export default function QuestScreen({ me, applyState, toast }) {
 
   return (
     <div className="quests">
+      {dailyTasks?.tasks?.length ? (
+        <>
+          <div className="section-head">
+            <h2 className="pixel">TODAY'S TASKS</h2>
+            <span className="section-meta">
+              {dailyTasks.forYouCount} FOR YOU · {dailyTasks.date}
+            </span>
+          </div>
+          <ul className="daily-list">
+            {dailyTasks.tasks.map((task) => (
+              <li key={task.id} className={`daily-task ${task.forYou ? 'is-foryou' : ''}`}>
+                <span className="daily-icon" aria-hidden="true">{task.icon}</span>
+                <div className="daily-body">
+                  <div className="daily-title">
+                    <strong>{task.title}</strong>
+                    {task.forYou && <span className="for-you">For you</span>}
+                  </div>
+                  <span className="daily-venue">
+                    {task.venue ? `${task.venue.name} · ${task.venue.city}` : 'Pick a venue on the map'}
+                  </span>
+                  <span className="daily-reason">{task.reason}</span>
+                </div>
+                <span className="daily-state">
+                  {task.completed ? 'DONE' : task.forYou ? 'YOURS' : 'OPEN'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+
       <div className="section-head">
         <h2 className="pixel">DAILY QUESTS</h2>
         <span className="section-meta">🔥 streak {player.streak}</span>
