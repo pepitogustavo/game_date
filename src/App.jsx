@@ -34,6 +34,9 @@ export default function App() {
   const [overlay, setOverlay] = useState(null);
   const [toasts, setToasts] = useState([]);
   const toastId = useRef(0);
+  // Ids of achievements already known to be unlocked, so a full state refresh
+  // does not re-announce badges the player earned in an earlier session.
+  const knownAchievements = useRef(null);
 
   const pushToast = useCallback((text, tone = 'info') => {
     toastId.current += 1;
@@ -48,9 +51,27 @@ export default function App() {
       const next = pickState(data);
       if (Object.keys(next).length) setMe((prev) => ({ ...(prev || {}), ...next }));
       if (data.levelUp) pushToast(`⬆️ LEVEL UP — you are now level ${data.levelUp}!`, 'level');
-      if (Array.isArray(data.achievements)) {
-        for (const a of data.achievements) {
-          pushToast(`${a.icon} ${a.name} unlocked · +${a.reward.coins} coins`, 'badge');
+      if (Array.isArray(data.achievements) && data.achievements.length) {
+        // Two shapes arrive here: a full achievement state list (every item carries
+        // a boolean `unlocked`) and an event list of badges unlocked by this action.
+        const isFullState = data.achievements.every((a) => typeof a.unlocked === 'boolean');
+        if (isFullState) {
+          const unlockedIds = data.achievements.filter((a) => a.unlocked).map((a) => a.id);
+          const firstHydration = knownAchievements.current === null;
+          const previous = knownAchievements.current || new Set();
+          knownAchievements.current = new Set(unlockedIds);
+          if (!firstHydration) {
+            for (const a of data.achievements) {
+              if (a.unlocked && !previous.has(a.id)) {
+                pushToast(`${a.icon} ${a.name} unlocked · +${a.reward.coins} coins`, 'badge');
+              }
+            }
+          }
+        } else {
+          for (const a of data.achievements) {
+            if (knownAchievements.current) knownAchievements.current.add(a.id);
+            pushToast(`${a.icon} ${a.name} unlocked · +${a.reward.coins} coins`, 'badge');
+          }
         }
       }
       if (data.daily) pushToast(`🔥 Day ${data.daily.streak} streak · +${data.daily.coins} coins`, 'daily');
