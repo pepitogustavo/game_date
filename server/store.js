@@ -6,7 +6,7 @@ const DATA_DIR = process.env.DATA_DIR
   : path.resolve(process.cwd(), 'data');
 const FILE = path.join(DATA_DIR, 'db.json');
 
-const emptyState = () => ({ players: {}, tokens: {}, matches: {}, meta: { createdAt: new Date().toISOString() } });
+const emptyState = () => ({ players: {}, tokens: {}, matches: {}, events: {}, meta: { createdAt: new Date().toISOString() } });
 
 /** In-memory game database, persisted to a JSON file with debounced atomic writes. */
 export const db = emptyState();
