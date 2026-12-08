@@ -21,6 +21,21 @@ import {
 } from './billing.js';
 import { NO_PHOTO_POLICY, profileMeta, validateProfilePatch } from './profile.js';
 import {
+  ACTIVITIES,
+  ACTIVITIES_BY_ID,
+  CITIES,
+  activityState,
+  characterActivities,
+  defaultActivityProfile,
+  ensureActivityProfile,
+  findVenue,
+  similarityFor,
+  validateAnswers,
+  validatePrefs,
+  venuesFor,
+} from './activities.js';
+import { ensureSettings, settingsState, validateSettingsPatch } from './settings.js';
+import {
   ARCHETYPES,
   AVATARS,
   CHARACTERS,
@@ -149,6 +164,11 @@ function publicPlayer(player) {
     streak: player.streak || 0,
     totals: player.totals,
     achievements: player.achievements,
+    settings: settingsState(player),
+    home: {
+      cityId: ensureActivityProfile(player).cityId,
+      prefs: ensureActivityProfile(player).prefs,
+    },
     cardsLeft: Math.max(0, CHARACTERS.length - player.swiped.length),
     createdAt: player.createdAt,
   };
@@ -222,6 +242,7 @@ function playerState(player) {
     achievements: achievementState(player),
     billing: membershipState(player),
     profile: profileMeta(),
+    activities: activityState(player, CHARACTERS),
   };
 }
 
@@ -268,6 +289,8 @@ app.post('/api/auth/signup', (req, res) => {
     achievements: [],
     legendaryMatch: false,
     membership: defaultMembership(),
+    settings: { ...DEFAULT_SETTINGS },
+    activity: defaultActivityProfile(),
     quests: { date: todayKey(), progress: { swipes: 0, likes: 0, matches: 0, messages: 0, supers: 0 }, claimed: [] },
   };
   ensureQuests(player);
@@ -329,9 +352,23 @@ function shopState() {
 
 app.get('/api/deck', auth, requireMembership, (req, res) => {
   const player = req.player;
-  const available = CHARACTERS.filter((c) => !player.swiped.includes(c.id));
+  const s = ensureSettings(player);
+  const a = ensureActivityProfile(player);
+  const matchedIds = new Set(playerMatches(player).map((m) => m.charId));
+
+  const available = CHARACTERS.filter((c) => {
+    if (player.swiped.includes(c.id)) return false;
+    if (s.hideSeen && matchedIds.has(c.id)) return false;
+    if (s.activityFilter && a.prefs.length && !characterActivities(c.id).some((id) => a.prefs.includes(id))) {
+      return false;
+    }
+    if (s.minChance > 0 && matchChance(player, c, 'like') < s.minChance) return false;
+    return true;
+  });
+
   const cards = shuffle(available).map((c) => ({
     ...publicCharacter(c),
+    activities: characterActivities(c.id),
     chance: matchChance(player, c, 'like'),
     superChance: matchChance(player, c, 'super'),
   }));
@@ -339,6 +376,7 @@ app.get('/api/deck', auth, requireMembership, (req, res) => {
     cards,
     remaining: cards.length,
     total: CHARACTERS.length,
+    filters: { hideSeen: s.hideSeen, activityFilter: s.activityFilter, minChance: s.minChance },
     energy: player.energy,
     canReshuffle: cards.length === 0 && player.swiped.length > 0,
     reshuffleCost: RESHUFFLE_COST,
@@ -556,6 +594,136 @@ app.post('/api/quests/claim', auth, requireMembership, (req, res) => {
     achievements,
     ...playerState(player),
   });
+});
+
+/* -------------------------------------------------------------- activities */
+
+app.get('/api/activities', auth, (req, res) => {
+  res.json({ activities: activityState(req.player, CHARACTERS) });
+});
+
+app.post('/api/activities/prefs', auth, (req, res) => {
+  const { value, error } = validatePrefs(req.body || {});
+  if (error) return fail(res, 400, 'bad_prefs', error);
+  const a = ensureActivityProfile(req.player);
+  a.cityId = value.cityId;
+  a.prefs = value.activityIds;
+  persist();
+  return res.json({ activities: activityState(req.player, CHARACTERS), ...playerState(req.player) });
+});
+
+app.post('/api/activities/:id/task', auth, requireMembership, (req, res) => {
+  const player = req.player;
+  const { value, error } = validateAnswers(req.params.id, req.body || {});
+  if (error) return fail(res, 400, 'bad_answers', error);
+
+  const a = ensureActivityProfile(player);
+  const first = !a.progress[value.activityId]?.answers;
+  a.progress[value.activityId] = {
+    answers: value.answers,
+    completedAt: a.progress[value.activityId]?.completedAt || Date.now(),
+  };
+  if (first) {
+    player.coins += 15;
+    addXp(player, 10);
+  }
+  persist();
+
+  const state = activityState(player, CHARACTERS);
+  return res.json({
+    activities: state,
+    results: state.similarity[value.activityId] || [],
+    reward: first ? { coins: 15, xp: 10 } : null,
+    ...playerState(player),
+  });
+});
+
+app.get('/api/map', auth, (req, res) => {
+  const player = req.player;
+  const a = ensureActivityProfile(player);
+  const state = activityState(player, CHARACTERS);
+  res.json({
+    city: state.city,
+    cities: state.cities,
+    activities: state.activities,
+    prefs: a.prefs,
+    venues: venuesFor(player, a.prefs),
+    meetups: Object.values(a.meetups),
+  });
+});
+
+app.get('/api/meetups', auth, (req, res) => {
+  const a = ensureActivityProfile(req.player);
+  res.json({ meetups: Object.values(a.meetups) });
+});
+
+app.post('/api/meetups', auth, requireMembership, (req, res) => {
+  const player = req.player;
+  const matchId = String(req.body?.matchId || '');
+  const activityId = String(req.body?.activityId || '');
+  const venueId = String(req.body?.venueId || '');
+  const when = String(req.body?.when || '');
+
+  const match = db.matches[matchId];
+  if (!match || match.playerId !== player.id) {
+    return fail(res, 404, 'no_match', 'Match not found.');
+  }
+  if (!ACTIVITIES_BY_ID[activityId]) return fail(res, 400, 'bad_activity', 'Unknown activity.');
+
+  const a = ensureActivityProfile(player);
+  if (!a.progress[activityId]?.answers) {
+    return fail(res, 400, 'task_required', 'Complete the activity task first to see how similar you are.');
+  }
+
+  const venue = findVenue(venueId);
+  if (!venue) return fail(res, 400, 'bad_venue', 'Pick a venue from your city map.');
+
+  const whenMs = Date.parse(when);
+  if (!when || Number.isNaN(whenMs)) return fail(res, 400, 'bad_when', 'Pick a date and time.');
+  if (whenMs < Date.now() - 60_000) return fail(res, 400, 'past_when', 'Pick a time in the future.');
+
+  const activity = ACTIVITIES_BY_ID[activityId];
+  const character = CHARACTERS_BY_ID[match.charId];
+  const similarity = similarityFor(player, match.charId, activityId);
+  const meetup = {
+    id: crypto.randomUUID(),
+    matchId,
+    charId: match.charId,
+    activityId,
+    venueId: venue.id,
+    venueName: venue.name,
+    city: venue.cityId,
+    lat: venue.lat,
+    lon: venue.lon,
+    when: whenMs,
+    similarity: similarity?.score ?? null,
+    status: 'proposed',
+    createdAt: Date.now(),
+  };
+  a.meetups[meetup.id] = meetup;
+
+  match.messages.push({
+    id: crypto.randomUUID(),
+    from: 'them',
+    text: `${activity.icon} ${activity.label} at ${venue.name}? Yes. I'll be there.`,
+    at: Date.now(),
+  });
+  match.lastMessageAt = Date.now();
+  match.affinity = Math.min(100, match.affinity + 8);
+  player.totals.messages += 0;
+  persist();
+
+  return res.json({ meetup, meetups: Object.values(a.meetups), character: character ? publicCharacter(character) : null });
+});
+
+/* ---------------------------------------------------------------- settings */
+
+app.patch('/api/settings', auth, (req, res) => {
+  const { value, error } = validateSettingsPatch(req.body || {});
+  if (error) return fail(res, 400, 'bad_settings', error);
+  Object.assign(ensureSettings(req.player), value);
+  persist();
+  return res.json(playerState(req.player));
 });
 
 /* ---------------------------------------------------------------- billing */
