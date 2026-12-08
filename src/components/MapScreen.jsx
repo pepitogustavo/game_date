@@ -99,7 +99,7 @@ function MapCanvas({ center, zoom, venues, meetups, selectedId, onSelect }) {
   );
 }
 
-export default function MapScreen({ me, applyState, toast }) {
+export default function MapScreen({ me, applyState, toast, initialCityId, onBackToWorld }) {
   const player = me.player;
   const [map, setMap] = useState(null);
   const [matches, setMatches] = useState([]);
@@ -115,13 +115,14 @@ export default function MapScreen({ me, applyState, toast }) {
   const [busy, setBusy] = useState(false);
   const firstLoad = useRef(true);
 
-  async function loadMap() {
+  async function loadMap(cityIdOverride) {
     const [m, mm] = await Promise.all([api('/api/map'), api('/api/matches')]);
     setMap(m);
     setMatches(mm.matches || []);
-    setCityId(m.city.id);
+    setCityId(cityIdOverride || m.city.id);
     setPicked(m.prefs);
     setSelectedVenue((prev) => prev || m.venues[0] || null);
+    return m;
   }
 
   useEffect(() => {
@@ -242,6 +243,11 @@ export default function MapScreen({ me, applyState, toast }) {
       <div className="section-head">
         <h2 className="pixel">ACTIVITY MAP</h2>
         <span className="section-meta">{map.city.name}, {map.city.country}</span>
+        {onBackToWorld && (
+          <button type="button" className="world-ghost" onClick={onBackToWorld}>
+            ← WORLD MAP
+          </button>
+        )}
       </div>
 
       <div className="city-row">
