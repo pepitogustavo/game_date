@@ -179,7 +179,7 @@ function publicPlayer(player) {
   return {
     id: player.id,
     name: player.name,
-    avatar: player.avatar,
+    initial: player.name.slice(0, 1).toUpperCase(),
     photo: photoMeta(player),
     persona: personaState(player),
     bio: player.bio || '',
@@ -312,7 +312,6 @@ function playerState(player) {
 app.post('/api/auth/signup', (req, res) => {
   const rawName = String(req.body?.name || '').trim();
   const code = String(req.body?.code || '').trim();
-  const avatar = String(req.body?.avatar || '🦊');
   const archetype = String(req.body?.archetype || 'charmer');
 
   if (!/^[A-Za-z0-9 _-]{2,16}$/.test(rawName)) {
@@ -321,7 +320,6 @@ app.post('/api/auth/signup', (req, res) => {
   if (!/^\d{4,8}$/.test(code)) {
     return fail(res, 400, 'bad_code', 'Secret code must be 4–8 digits.');
   }
-  if (!AVATARS.includes(avatar)) return fail(res, 400, 'bad_avatar', 'Pick an avatar from the list.');
   if (!ARCHETYPES[archetype]) return fail(res, 400, 'bad_archetype', 'Pick a valid class.');
 
   const nameKey = rawName.toLowerCase();
@@ -334,7 +332,6 @@ app.post('/api/auth/signup', (req, res) => {
     name: rawName,
     nameKey,
     codeHash: hashCode(nameKey, code),
-    avatar,
     bio: '',
     archetype,
     stats: { ...ARCHETYPES[archetype].stats },
@@ -950,7 +947,6 @@ app.patch('/api/profile', auth, (req, res) => {
     return fail(res, 400, 'name_locked', 'Player names are locked — they are your sign-in key.');
   }
 
-  if (value.avatar !== undefined) player.avatar = value.avatar;
   if (value.bio !== undefined) player.bio = value.bio;
   if (value.persona) {
     const persona = ensurePersona(player);
@@ -965,7 +961,6 @@ app.patch('/api/profile', auth, (req, res) => {
     ...state,
     profile: {
       ...(state.profile || {}),
-      avatar: player.avatar,
       bio: player.bio || '',
       persona: personaState(player),
     },
@@ -980,7 +975,8 @@ app.get('/api/leaderboard', auth, (req, res) => {
     .map((p) => ({
       id: p.id,
       name: p.name,
-      avatar: p.avatar,
+      initial: p.name.slice(0, 1).toUpperCase(),
+      photo: photoMeta(p).url,
       archetype: p.archetype,
       level: levelInfo(p.xp).level,
       xp: p.xp,
