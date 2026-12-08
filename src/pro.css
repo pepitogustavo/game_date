@@ -17,7 +17,7 @@
   --line-strong: #d3d9e2;
   --text: #18181b;
   --muted: #71717a;
-  --muted-2: #9aa1ad;
+  --muted-2: #667085;
 
   --pink: #ff3b6b;
   --pink-soft: #ff7aa2;
@@ -139,10 +139,12 @@ a { color: var(--pink-dark); }
   color: var(--muted);
 }
 .hud-chip--pro {
-  background: #fff1f5;
-  border-color: #ffd0dd;
+  background: #fff7ed;
+  border-color: #fed7aa;
+  color: #b45309;
 }
-.hud-chip--pro .hud-chip-value { color: var(--pink-dark); }
+.hud-chip--pro .hud-chip-value,
+.hud-chip--pro .hud-chip-label { color: #b45309; }
 .hud-chip--locked .hud-chip-value { color: var(--muted); }
 
 .bar,
@@ -812,6 +814,65 @@ a { color: var(--pink-dark); }
   font-weight: 600;
   font-size: 0.84rem;
 }
+
+/* ---------- legacy dark surfaces that survived the token flip ---------- */
+
+.badge {
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+.badge-icon {
+  background: #f4f6f8;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.badge.is-unlocked .badge-icon { background: #fffbeb; border-color: #fde68a; }
+
+.board-row {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.board-row.is-you { background: #fff5f8; border-color: #ffd0dd; }
+
+.roster-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.roster-card:hover { border-color: var(--line-strong); }
+
+.match-avatar,
+.chat-avatar,
+[class*="art--"] {
+  background: linear-gradient(160deg, #ffe3ec, #eef0ff);
+  border: 1px solid var(--line);
+}
+
+.map { background: linear-gradient(180deg, #f3f7fd, #e9eff7); }
+.map-pin {
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--pink);
+  box-shadow: var(--shadow-sm);
+}
+.map-pin.is-active { border-color: var(--pink); color: var(--pink-dark); }
+
+.toast--error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.chemistry {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.chemistry b { color: #b45309; letter-spacing: 1px; }
+.chemistry em { color: var(--text); font-style: normal; font-weight: 700; }
 
 /* ---------- responsive ---------- */
 
