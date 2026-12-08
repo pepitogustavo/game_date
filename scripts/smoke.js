@@ -424,19 +424,21 @@ async function main() {
   });
   assert.equal(aiBio.status, 400, 'AI image text rejected');
 
-  const badAvatar = await call('/api/profile', { method: 'PATCH', body: { avatar: '🖼️' } });
-  assert.equal(badAvatar.status, 400, 'avatar outside the allowed set rejected');
+  const avatarIgnored = await call('/api/profile', { method: 'PATCH', body: { avatar: '🖼️' } });
+  assert.equal(avatarIgnored.status, 200, 'the avatar field is ignored, never stored');
+  assert.equal(avatarIgnored.data.player.avatar, undefined, 'players have no avatar identity');
+  assert.equal(avatarIgnored.data.profile.avatars, undefined, 'no avatar list is published');
 
   const goodProfile = await call('/api/profile', {
     method: 'PATCH',
-    body: { bio: 'Night hikes, cold brew, and co-op board games.', avatar: '🦊' },
+    body: { bio: 'Night hikes, cold brew, and co-op board games.' },
   });
   assert.equal(goodProfile.status, 200, 'text-only bio accepted');
   assert.equal(goodProfile.data.player.bio, 'Night hikes, cold brew, and co-op board games.');
   assert.equal(goodProfile.data.profile.photoFree, false, 'profiles are no longer photo-free');
   assert.equal(goodProfile.data.profile.verifiedPhoto, true, 'a verified camera photo is required');
   assert.ok(goodProfile.data.profile.options.interests.length >= 8, 'interest options are published');
-  step('profile text screened (image data, links, AI credits, off-list avatars rejected)');
+  step('profile text screened (image data, links, AI credits rejected; avatars gone)');
 
   // --- activity map with real venues
   const mapRes = await call('/api/map');
