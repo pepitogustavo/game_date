@@ -144,7 +144,12 @@ app.post('/api/billing/webhook', express.raw({ type: '*/*', limit: '256kb' }), (
   }
 });
 
-app.use(express.json({ limit: '32kb' }));
+/**
+ * Photo captures arrive as base64 data URLs from the camera, so the JSON body
+ * limit has to accommodate them; photos.js still caps decoded captures at
+ * MAX_BYTES and every other route validates its own payload.
+ */
+app.use(express.json({ limit: '12mb' }));
 
 /* ------------------------------------------------------------------ helpers */
 
