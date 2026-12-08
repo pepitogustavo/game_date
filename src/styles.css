@@ -1948,6 +1948,23 @@ input {
   border-color: rgba(255, 201, 63, 0.45);
   color: var(--gold);
 }
+.banner--demo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: rgba(94, 234, 212, 0.12);
+  border-color: rgba(94, 234, 212, 0.5);
+  color: var(--cyan);
+}
+.banner--demo strong {
+  letter-spacing: 1px;
+}
+.auth-demo {
+  margin-top: 10px;
+  width: 100%;
+}
 
 .hud-chip--pro {
   border-color: var(--gold) !important;

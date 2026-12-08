@@ -177,16 +177,27 @@ export default function ProfileScreen({
           ) : null}
           <div className="photo-panel-body">
             <span className="photo-status">
-              {player.photo?.confirmed ? 'VERIFIED · LIVE CAPTURE' : 'NOT CONFIRMED'}
+              {me.demo
+                ? 'DEMO PASS · PHOTOS OFF'
+                : player.photo?.confirmed
+                  ? 'VERIFIED · LIVE CAPTURE'
+                  : 'NOT CONFIRMED'}
             </span>
             <p className="editor-hint">
               One real photo per person, taken with the camera in this session. AI images and screenshots
               are rejected before they reach your profile.
             </p>
             <div className="photo-panel-actions">
-              <button type="button" className="btn btn--ghost btn--small" onClick={() => setRetake((v) => !v)}>
-                {retake ? 'CANCEL' : 'RETAKE PHOTO'}
-              </button>
+              {me.demo ? (
+                <p className="editor-hint">
+                  Demo pass — the camera stays off here. A real account must add one verified photo before
+                  anyone can play.
+                </p>
+              ) : (
+                <button type="button" className="btn btn--ghost btn--small" onClick={() => setRetake((v) => !v)}>
+                  {retake ? 'CANCEL' : 'RETAKE PHOTO'}
+                </button>
+              )}
             </div>
           </div>
         </div>
