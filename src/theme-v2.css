@@ -427,3 +427,270 @@ body::before {
     font-size: clamp(34px, 12vw, 44px);
   }
 }
+
+/* ---------- energy meter (replaces the 20-heart row) ---------- */
+.hud-hearts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 9px;
+}
+.energy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.energy-icon {
+  font-size: 12px;
+  line-height: 1;
+  color: var(--pink);
+}
+.energy-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+.energy-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff4d6d, #ff8fa3);
+  transition: width 0.35s ease;
+}
+.energy-value {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.energy-next {
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+/* ---------- map pins as designed markers ---------- */
+.map-pin {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  padding: 0;
+  border-radius: 999px;
+  font-size: 15px;
+  line-height: 1;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  transition: box-shadow 0.18s ease, background 0.18s ease;
+}
+.map-pin:hover {
+  box-shadow: 0 9px 22px rgba(0, 0, 0, 0.55);
+}
+.map-pin.is-active {
+  background: #fff;
+  box-shadow:
+    0 0 0 3px rgba(255, 77, 109, 0.55),
+    0 10px 24px rgba(0, 0, 0, 0.5);
+}
+.map-pin--date {
+  background: linear-gradient(180deg, #ff8fa3, #ff4d6d);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+/* ---------- card deck chrome ---------- */
+.card {
+  border-radius: 24px;
+}
+.card-tagline {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.card-bio {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.tag {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+.stat-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+}
+.stat-fill {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8b7bff, #ff4d6d);
+}
+.deck-meta {
+  padding: 0 4px 10px;
+}
+.deck-count {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.deck-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+  opacity: 0.7;
+}
+.deck-actions {
+  gap: 14px;
+  padding-top: 16px;
+}
+.action {
+  width: 58px;
+  height: 58px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--panel-2);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  transition: box-shadow 0.18s ease, background 0.18s ease;
+}
+.action--like {
+  background: linear-gradient(180deg, #ff6b85, #ff4d6d);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+.action--pass {
+  background: var(--panel-2);
+}
+.action:active:not(:disabled) {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+.action-icon {
+  font-size: 20px;
+}
+.action-cost {
+  font-size: 9.5px;
+}
+.stamp {
+  border-radius: 14px;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+}
+
+/* ---------- profile screen ---------- */
+.profile {
+  display: grid;
+  gap: 20px;
+}
+.player-card {
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.player-avatar {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  font-size: 30px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.player-id h2 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.player-class {
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+.player-bio {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.section-head h2 {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+.section-meta {
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.8;
+}
+.billing-card,
+.editor {
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.billing-price {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.billing-price em {
+  font-size: 12px;
+  font-style: normal;
+  color: var(--muted);
+}
+.billing-note {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.editor-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+.avatar-picker {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.editor-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+/* ---------- paywall ---------- */
+.plan-card {
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.paywall-title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.paywall-sub {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+@media (max-width: 420px) {
+  .avatar-picker {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .energy-next {
+    display: none;
+  }
+}
