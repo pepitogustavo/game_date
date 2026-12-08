@@ -197,6 +197,13 @@ export default function App() {
     setTab('deck');
   }, []);
 
+  useEffect(() => {
+    if (!me?.player) return;
+    const s = me.player.settings || {};
+    applyTheme(s.theme || 'neon');
+    document.documentElement.dataset.motion = s.motion === false ? 'off' : 'on';
+  }, [me?.player?.settings?.theme, me?.player?.settings?.motion]);
+
   if (booting) {
     return (
       <div className="app-shell">
@@ -212,13 +219,6 @@ export default function App() {
 
   const billing = me?.billing;
   const locked = Boolean(billing?.enforced && !billing?.entitled);
-
-  useEffect(() => {
-    if (!me?.player) return;
-    const s = me.player.settings || {};
-    applyTheme(s.theme || 'neon');
-    document.documentElement.dataset.motion = s.motion === false ? 'off' : 'on';
-  }, [me?.player?.settings?.theme, me?.player?.settings?.motion]);
 
   if (!me?.player) {
     return (
