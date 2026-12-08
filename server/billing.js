@@ -15,7 +15,7 @@ export const PLAN = {
   priceLabel: '$12.99',
   currency: 'USD',
   interval: 'month',
-  trialDays: 3,
+  trialDays: 7,
 };
 
 const API_BASE = 'https://api.stripe.com/v1';
