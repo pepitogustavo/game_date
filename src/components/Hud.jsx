@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatSeconds } from '../api.js';
 
-export default function Hud({ me, refreshMe, onOpenQuests }) {
-  const { player } = me;
+export default function Hud({ me, refreshMe, onOpenQuests, onOpenBilling }) {
+  const { player, billing: membership } = me;
   const [tick, setTick] = useState(0);
   const refreshing = useRef(false);
 
@@ -43,6 +43,20 @@ export default function Hud({ me, refreshMe, onOpenQuests }) {
           <button type="button" className="hud-chip hud-chip--btn" onClick={onOpenQuests} title="Streak">
             🔥 {player.streak}
           </button>
+          {membership && (
+            <button
+              type="button"
+              className={`hud-chip hud-chip--btn ${membership.entitled ? 'hud-chip--pro' : 'hud-chip--locked'}`}
+              onClick={onOpenBilling}
+              title="Membership"
+            >
+              {membership.entitled
+                ? membership.status === 'trialing'
+                  ? `🎟️ TRIAL ${membership.trialDaysLeft}d`
+                  : '⭐ MEMBER'
+                : '🔒 SUBSCRIBE'}
+            </button>
+          )}
         </div>
       </div>
 

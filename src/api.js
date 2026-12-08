@@ -48,6 +48,21 @@ export async function api(path, { method = 'GET', body } = {}) {
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export const THEMES = [
+  { id: 'neon', label: 'Neon Arcade' },
+  { id: 'midnight', label: 'Midnight' },
+  { id: 'sunset', label: 'Sunset' },
+  { id: 'forest', label: 'Forest' },
+];
+
+export function applyTheme(theme) {
+  try {
+    document.documentElement.dataset.theme = theme || 'neon';
+  } catch {
+    /* non-browser */
+  }
+}
+
 export function formatSeconds(ms) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   const m = Math.floor(total / 60);
