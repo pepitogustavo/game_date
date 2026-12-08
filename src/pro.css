@@ -207,9 +207,13 @@ textarea {
   padding: 52px 22px 56px;
   gap: 20px;
   align-content: start;
+  justify-items: stretch;
 }
 
 .auth-hero {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
   gap: 16px;
   padding: 0;
   text-align: left;
@@ -325,6 +329,8 @@ textarea {
 
 .auth-form {
   padding: 22px;
+  display: flex;
+  flex-direction: column;
   gap: 18px;
   border-radius: var(--radius-lg);
   background: var(--panel);
@@ -363,6 +369,8 @@ textarea {
   letter-spacing: -0.005em;
   text-transform: none;
   text-shadow: none;
+  text-align: center;
+  justify-content: center;
 }
 
 .auth-explore:hover,
