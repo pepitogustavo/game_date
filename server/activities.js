@@ -348,6 +348,25 @@ export function characterActivities(charId) {
   ).map((a) => a.id);
 }
 
+/** The three activities a character cares about, resolved for display. */
+export function characterInterests(charId) {
+  const ranked = ACTIVITIES.map((a) => ({ id: a.id, key: hashInt(`${charId}:interest:${a.id}`) })).sort(
+    (x, y) => (x.key === y.key ? x.id.localeCompare(y.id) : x.key - y.key),
+  );
+  return ranked.slice(0, 3).map(({ id }) => ({
+    id,
+    label: ACTIVITIES_BY_ID[id].label,
+    icon: ACTIVITIES_BY_ID[id].icon,
+  }));
+}
+
+/** Interests the player and this character both listed. */
+export function sharedInterestsFor(player, charId) {
+  const mine = Array.isArray(player?.persona?.interests) ? player.persona.interests : [];
+  if (!mine.length) return [];
+  return characterInterests(charId).filter((interest) => mine.includes(interest.id));
+}
+
 /** Agreement score (0-100) between the player's answers and a character's. */
 export function similarityFor(player, charId, activityId) {
   const activity = ACTIVITIES_BY_ID[activityId];

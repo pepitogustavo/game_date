@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = {
   theme: 'neon',
   hideSeen: false,
   activityFilter: false,
+  similarOnly: false,
   minChance: 0,
   motion: true,
 };
@@ -32,7 +33,7 @@ export function validateSettingsPatch(patch = {}) {
     if (!THEMES.includes(patch.theme)) return { error: 'Unknown theme.' };
     value.theme = patch.theme;
   }
-  for (const key of ['hideSeen', 'activityFilter', 'motion']) {
+  for (const key of ['hideSeen', 'activityFilter', 'similarOnly', 'motion']) {
     if (patch[key] !== undefined) {
       if (typeof patch[key] !== 'boolean') return { error: `${key} must be true or false.` };
       value[key] = patch[key];
