@@ -38,7 +38,7 @@ export function buildWorld(db, { viewerId = null } = {}) {
   const byId = Object.fromEntries(cities.map((c) => [c.id, c]));
   const feed = [];
   const totals = { players: 0, live: 0, matches: 0, dates: 0, tasks: 0, events: 0 };
-  const players = Object.values(db.players || {});
+  const players = Object.values(db.players || {}).filter((p) => !p.demo);
 
   for (const player of players) {
     const activity = ensureActivityProfile(player);

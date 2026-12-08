@@ -138,6 +138,7 @@ export function membershipState(player) {
 }
 
 export function requiresSubscription(player) {
+  if (player?.demo) return false;
   const cfg = billingConfig();
   if (!cfg.configured) return false;
   return !membershipState(player).entitled;

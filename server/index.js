@@ -298,6 +298,7 @@ function createMatch(player, character) {
 function playerState(player) {
   return {
     player: publicPlayer(player),
+    demo: Boolean(player.demo),
     quests: questState(player),
     dailyTasks: dailyTaskState(player),
     achievements: achievementState(player),
@@ -362,7 +363,92 @@ app.post('/api/auth/signup', (req, res) => {
   res.status(201).json({ token, daily, ...playerState(player) });
 });
 
-app.post('/api/auth/login', (req, res) => {
+/* ---------------------------------------------------------------- demo pass */
+
+/** Free, time-boxed pass so the owner (or anyone trying it) can inspect every screen. */
+const DEMO_TTL_MS = 45 * 60 * 1000;
+
+function sweepDemoPlayers() {
+  const now = Date.now();
+  for (const player of Object.values(db.players)) {
+    if (!player.demo || !player.demoExpiresAt || player.demoExpiresAt > now) continue;
+    delete db.players[player.id];
+    for (const [token, id] of Object.entries(db.tokens)) {
+      if (id === player.id) delete db.tokens[token];
+    }
+    for (const [id, match] of Object.entries(db.matches)) {
+      if (match.playerId === player.id) delete db.matches[id];
+    }
+    for (const [id, event] of Object.entries(db.events || {})) {
+      if (event.playerId === player.id || event.demo) delete db.events[id];
+    }
+  }
+}
+
+app.post('/api/demo/start', (req, res) => {
+  if (process.env.DEMO_PASS === 'off') {
+    return fail(res, 403, 'demo_disabled', 'The demo pass is turned off on this deployment.');
+  }
+  sweepDemoPlayers();
+
+  const archetype = ARCHETYPES[req.body?.archetype] ? String(req.body.archetype) : 'charmer';
+  const stamp = Date.now().toString(36).slice(-4).toUpperCase();
+  const player = {
+    id: crypto.randomUUID(),
+    name: `Demo ${stamp}`,
+    nameKey: `demo ${stamp}`.toLowerCase(),
+    codeHash: '',
+    bio: 'Demo pass — just looking around.',
+    archetype,
+    demo: true,
+    demoExpiresAt: Date.now() + DEMO_TTL_MS,
+    stats: { ...ARCHETYPES[archetype].stats },
+    xp: 380,
+    coins: 900,
+    energy: ENERGY_MAX,
+    energyAt: Date.now(),
+    streak: 3,
+    lastSeenDay: null,
+    createdAt: Date.now(),
+    totals: { swipes: 12, likes: 7, passes: 5, supers: 1, messages: 3, matches: 2, gifts: 0 },
+    swiped: [],
+    achievements: [],
+    legendaryMatch: false,
+    membership: defaultMembership(),
+    settings: { ...DEFAULT_SETTINGS },
+    activity: { ...defaultActivityProfile(), cityId: 'san-francisco', prefs: ['coffee', 'hike', 'live'] },
+    quests: {
+      date: todayKey(),
+      progress: { swipes: 4, likes: 3, matches: 1, messages: 2, supers: 0 },
+      claimed: [],
+    },
+  };
+  ensureQuests(player);
+  const daily = touchDaily(player);
+  db.players[player.id] = player;
+
+  // Seed a little history so MATCHES, CHAT and the activity map are not empty.
+  const starters = CHARACTERS.filter((c) => c.rarity !== 'legendary').slice(0, 3);
+  starters.forEach((character, index) => {
+    const match = createMatch(player, character);
+    match.affinity = 38 + index * 9;
+    match.unread = 1;
+    match.messages.push({
+      id: crypto.randomUUID(),
+      from: 'them',
+      text: 'Your quest answers look fun — pick one and I am in.',
+      at: Date.now() - 90 * 1000,
+    });
+    player.swiped.push(character.id);
+  });
+  player.totals.matches = starters.length;
+
+  const token = crypto.randomUUID();
+  db.tokens[token] = player.id;
+  persist();
+
+  res.status(201).json({ token, daily, ...playerState(player) });
+});
   const rawName = String(req.body?.name || '').trim();
   const code = String(req.body?.code || '').trim();
   const nameKey = rawName.toLowerCase();
@@ -972,6 +1058,7 @@ app.patch('/api/profile', auth, (req, res) => {
 app.get('/api/leaderboard', auth, (req, res) => {
   const player = req.player;
   const all = Object.values(db.players)
+    .filter((p) => !p.demo)
     .map((p) => ({
       id: p.id,
       name: p.name,
