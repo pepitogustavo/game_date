@@ -19,7 +19,8 @@ import {
   requiresSubscription,
   verifyWebhookSignature,
 } from './billing.js';
-import { NO_PHOTO_POLICY, profileMeta, validateProfilePatch } from './profile.js';
+import { NO_PHOTO_POLICY, ensurePersona, personaState, profileMeta, validateProfilePatch } from './profile.js';
+import { dailyTaskState } from './quests.js';
 import {
   acceptCapture,
   confirmPhoto,
@@ -173,6 +174,7 @@ function publicPlayer(player) {
     name: player.name,
     avatar: player.avatar,
     photo: photoMeta(player),
+    persona: personaState(player),
     bio: player.bio || '',
     archetype: player.archetype,
     stats: player.stats,
@@ -290,6 +292,7 @@ function playerState(player) {
   return {
     player: publicPlayer(player),
     quests: questState(player),
+    dailyTasks: dailyTaskState(player),
     achievements: achievementState(player),
     billing: membershipState(player),
     profile: profileMeta(),
@@ -407,9 +410,13 @@ app.get('/api/deck', auth, requireMembership, requireConfirmedPhoto, (req, res) 
   const a = ensureActivityProfile(player);
   const matchedIds = new Set(playerMatches(player).map((m) => m.charId));
 
+  const persona = ensurePersona(player);
   const available = CHARACTERS.filter((c) => {
     if (player.swiped.includes(c.id)) return false;
     if (s.hideSeen && matchedIds.has(c.id)) return false;
+    if (s.similarOnly && persona.interests.length && !sharedInterestsFor(player, c.id).length) {
+      return false;
+    }
     if (s.activityFilter && a.prefs.length && !characterActivities(c.id).some((id) => a.prefs.includes(id))) {
       return false;
     }
@@ -420,6 +427,8 @@ app.get('/api/deck', auth, requireMembership, requireConfirmedPhoto, (req, res) 
   const cards = shuffle(available).map((c) => ({
     ...publicCharacter(c),
     activities: characterActivities(c.id),
+    interests: characterInterests(c.id),
+    sharedInterests: sharedInterestsFor(player, c.id),
     chance: matchChance(player, c, 'like'),
     superChance: matchChance(player, c, 'super'),
   }));
@@ -427,7 +436,7 @@ app.get('/api/deck', auth, requireMembership, requireConfirmedPhoto, (req, res) 
     cards,
     remaining: cards.length,
     total: CHARACTERS.length,
-    filters: { hideSeen: s.hideSeen, activityFilter: s.activityFilter, minChance: s.minChance },
+    filters: { hideSeen: s.hideSeen, activityFilter: s.activityFilter, similarOnly: s.similarOnly, minChance: s.minChance },
     energy: player.energy,
     canReshuffle: cards.length === 0 && player.swiped.length > 0,
     reshuffleCost: RESHUFFLE_COST,
@@ -936,9 +945,13 @@ app.patch('/api/profile', auth, (req, res) => {
 
   if (value.avatar !== undefined) player.avatar = value.avatar;
   if (value.bio !== undefined) player.bio = value.bio;
+  if (value.persona) {
+    const persona = ensurePersona(player);
+    Object.assign(persona, value.persona);
+  }
   persist();
 
-  return res.json({ profile: { avatar: player.avatar, bio: player.bio || '' }, ...playerState(player) });
+  return res.json({ profile: { avatar: player.avatar, bio: player.bio || '', persona: personaState(player) }, ...playerState(player) });
 });
 
 /* --------------------------------------------------------------- leaderboard */
