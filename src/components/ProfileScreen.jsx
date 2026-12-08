@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api, applyTheme, RARITY_LABEL, THEMES } from '../api.js';
+import { api, applyTheme, photoSrc, RARITY_LABEL, THEMES } from '../api.js';
+import PhotoCapture from './PhotoCapture.jsx';
 
 export default function ProfileScreen({
   me,
@@ -9,13 +10,20 @@ export default function ProfileScreen({
   onCheckout,
   onOpenPortal,
   billingBusy,
+  refreshMe,
 }) {
   const { player, billing, profile } = me;
   const settings = player.settings || {};
   const [roster, setRoster] = useState([]);
   const [board, setBoard] = useState(null);
   const [bio, setBio] = useState(player.bio || '');
-  const [avatar, setAvatar] = useState(player.avatar);
+  const answers = player.persona || {};
+  const [vibe, setVibe] = useState(answers.vibe || '');
+  const [availability, setAvailability] = useState(answers.availability || '');
+  const [area, setArea] = useState(answers.area || '');
+  const [lookingFor, setLookingFor] = useState(answers.lookingFor || '');
+  const [interests, setInterests] = useState(answers.interests || []);
+  const [retake, setRetake] = useState(false);
   const [saving, setSaving] = useState(false);
   const [theme, setTheme] = useState(settings.theme || 'neon');
   const [minChance, setMinChance] = useState(settings.minChance ?? 0);
@@ -40,7 +48,10 @@ export default function ProfileScreen({
   async function saveProfile() {
     setSaving(true);
     try {
-      const data = await api('/api/profile', { method: 'PATCH', body: { avatar, bio } });
+      const data = await api('/api/profile', {
+        method: 'PATCH',
+        body: { bio, vibe, availability, area, lookingFor, interests },
+      });
       applyState(data);
       toast('Profile saved.', 'level');
     } catch (err) {
@@ -63,6 +74,17 @@ export default function ProfileScreen({
     setTheme(id);
     applyTheme(id);
     saveSetting({ theme: id });
+  }
+
+  function toggleInterest(id) {
+    setInterests((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= (profile?.interestsMax || 4)) {
+        toast(`Pick up to ${profile?.interestsMax || 4} interests.`, 'error');
+        return prev;
+      }
+      return [...prev, id];
+    });
   }
 
   const price = billing?.priceLabel || '$12.99';
@@ -128,25 +150,45 @@ export default function ProfileScreen({
 
       <div className="section-head">
         <h2 className="pixel">YOUR PROFILE</h2>
-        <span className="section-meta">PHOTO-FREE</span>
+        <span className="section-meta">{player.photo?.confirmed ? 'PHOTO VERIFIED' : 'PHOTO NEEDED'}</span>
       </div>
 
       <div className="editor">
-        <span className="editor-label">AVATAR</span>
-        <div className="avatar-picker">
-          {(profile?.avatars || []).map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              className={`avatar-chip ${avatar === emoji ? 'is-active' : ''}`}
-              onClick={() => setAvatar(emoji)}
-              aria-label={`Use avatar ${emoji}`}
-              aria-pressed={avatar === emoji}
-            >
-              {emoji}
-            </button>
-          ))}
+        <span className="editor-label">YOUR PHOTO</span>
+        <div className="photo-panel">
+          {player.photo?.url ? (
+            <img
+              className="photo player-photo"
+              src={photoSrc(player.photo.url)}
+              alt="Your verified photo"
+              draggable="false"
+            />
+          ) : null}
+          <div className="photo-panel-body">
+            <span className="photo-status">
+              {player.photo?.confirmed ? 'VERIFIED · LIVE CAPTURE' : 'NOT CONFIRMED'}
+            </span>
+            <p className="editor-hint">
+              One real photo per person, taken with the camera in this session. AI images and screenshots
+              are rejected before they reach your profile.
+            </p>
+            <div className="photo-panel-actions">
+              <button type="button" className="btn btn--ghost btn--small" onClick={() => setRetake((v) => !v)}>
+                {retake ? 'CANCEL' : 'RETAKE PHOTO'}
+              </button>
+            </div>
+          </div>
         </div>
+        {retake ? (
+          <PhotoCapture
+            me={me}
+            compact
+            onDone={async () => {
+              setRetake(false);
+              await refreshMe?.();
+            }}
+          />
+        ) : null}
 
         <label className="editor-label" htmlFor="bio">BIO</label>
         <textarea
@@ -160,6 +202,67 @@ export default function ProfileScreen({
         <div className="editor-meta">
           <span>{bio.length}/{profile?.bioMax || 160}</span>
           <span className="editor-policy">{profile?.noPhotoPolicy}</span>
+        </div>
+
+        <span className="editor-label">ABOUT YOU</span>
+        <div className="persona-grid">
+          <label className="persona-field">
+            <span className="editor-label">VIBE</span>
+            <select value={vibe} onChange={(e) => setVibe(e.target.value)}>
+              <option value="">Pick your vibe…</option>
+              {(profile?.options?.vibe || []).map((o) => (
+                <option key={o.id} value={o.id}>{o.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="persona-field">
+            <span className="editor-label">WHEN YOU ARE FREE</span>
+            <select value={availability} onChange={(e) => setAvailability(e.target.value)}>
+              <option value="">Pick your window…</option>
+              {(profile?.options?.availability || []).map((o) => (
+                <option key={o.id} value={o.id}>{o.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="persona-field">
+            <span className="editor-label">YOUR CORNER OF TOWN</span>
+            <select value={area} onChange={(e) => setArea(e.target.value)}>
+              <option value="">Pick your area…</option>
+              {(profile?.options?.area || []).map((o) => (
+                <option key={o.id} value={o.id}>{o.label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="persona-field">
+            <span className="editor-label">HOPING TO MEET</span>
+            <select value={lookingFor} onChange={(e) => setLookingFor(e.target.value)}>
+              <option value="">Pick what you want…</option>
+              {(profile?.options?.lookingFor || []).map((o) => (
+                <option key={o.id} value={o.id}>{o.label}</option>
+              ))}
+            </select>
+          </label>
+          <div className="persona-field">
+            <span className="editor-label">
+              INTERESTS ({interests.length}/{profile?.interestsMax || 4})
+            </span>
+            <div className="interest-chips">
+              {(profile?.options?.interests || []).map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  className={`interest-chip ${interests.includes(o.id) ? 'is-active' : ''}`}
+                  onClick={() => toggleInterest(o.id)}
+                  aria-pressed={interests.includes(o.id)}
+                >
+                  {o.icon} {o.label}
+                </button>
+              ))}
+            </div>
+            <span className="editor-hint">
+              Your answers deal your daily tasks and decide who shows up as similar to you.
+            </span>
+          </div>
         </div>
 
         <button type="button" className="btn btn--primary btn--wide" onClick={saveProfile} disabled={saving}>
@@ -211,6 +314,18 @@ export default function ProfileScreen({
             aria-pressed={Boolean(settings.activityFilter)}
           >
             {settings.activityFilter ? 'ON' : 'OFF'}
+          </button>
+        </div>
+
+        <div className="option-row">
+          <span className="option-label">Only show people who share my interests</span>
+          <button
+            type="button"
+            className={`toggle ${settings.similarOnly ? 'is-on' : ''}`}
+            onClick={() => saveSetting({ similarOnly: !settings.similarOnly })}
+            aria-pressed={Boolean(settings.similarOnly)}
+          >
+            {settings.similarOnly ? 'ON' : 'OFF'}
           </button>
         </div>
 
