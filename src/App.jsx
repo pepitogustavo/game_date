@@ -8,6 +8,7 @@ import ChatScreen from './components/ChatScreen.jsx';
 import QuestScreen from './components/QuestScreen.jsx';
 import ProfileScreen from './components/ProfileScreen.jsx';
 import MatchOverlay from './components/MatchOverlay.jsx';
+import Paywall from './components/Paywall.jsx';
 
 const TABS = [
   { id: 'deck', label: 'SWIPE', icon: '🃏' },
@@ -16,7 +17,7 @@ const TABS = [
   { id: 'profile', label: 'YOU', icon: '🎖️' },
 ];
 
-const STATE_KEYS = ['player', 'quests', 'achievements', 'shop'];
+const STATE_KEYS = ['player', 'quests', 'achievements', 'shop', 'billing', 'profile'];
 
 function pickState(data) {
   const out = {};
@@ -79,6 +80,40 @@ export default function App() {
     [pushToast],
   );
 
+  const [billingBusy, setBillingBusy] = useState(false);
+
+  const startCheckout = useCallback(async () => {
+    setBillingBusy(true);
+    try {
+      const data = await api('/api/billing/checkout', { method: 'POST' });
+      if (data?.url) {
+        window.location.href = data.url;
+        return;
+      }
+      pushToast('Could not open checkout. Please try again.', 'error');
+    } catch (err) {
+      pushToast(err.message, 'error');
+    } finally {
+      setBillingBusy(false);
+    }
+  }, [pushToast]);
+
+  const openPortal = useCallback(async () => {
+    setBillingBusy(true);
+    try {
+      const data = await api('/api/billing/portal', { method: 'POST' });
+      if (data?.url) {
+        window.location.href = data.url;
+        return;
+      }
+      pushToast('Could not open the billing portal.', 'error');
+    } catch (err) {
+      pushToast(err.message, 'error');
+    } finally {
+      setBillingBusy(false);
+    }
+  }, [pushToast]);
+
   const refreshMe = useCallback(async () => {
     try {
       const data = await api('/api/me');
@@ -107,6 +142,36 @@ export default function App() {
       alive = false;
     };
   }, [refreshMe]);
+
+  // Returning from Stripe Checkout: confirm the subscription with the server.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const flag = params.get('billing');
+    if (!flag) return;
+    const sessionId = params.get('session_id');
+    params.delete('billing');
+    params.delete('session_id');
+    const qs = params.toString();
+    window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+
+    if (flag === 'cancel') {
+      pushToast('Checkout cancelled — you were not charged.', 'error');
+      return;
+    }
+    if (!getToken()) return;
+
+    (async () => {
+      try {
+        await api('/api/billing/refresh', { method: 'POST', body: sessionId ? { sessionId } : {} });
+        const data = await refreshMe();
+        if (data?.billing?.entitled) pushToast('Subscription active — welcome to Heart Quest Unlimited!', 'level');
+        else pushToast('Payment received — activating your subscription…', 'info');
+      } catch (err) {
+        pushToast(err.message, 'error');
+        await refreshMe();
+      }
+    })();
+  }, [pushToast, refreshMe]);
 
   const handleAuthed = useCallback(
     async (data) => {
@@ -143,6 +208,9 @@ export default function App() {
     );
   }
 
+  const billing = me?.billing;
+  const locked = Boolean(billing?.enforced && !billing?.entitled);
+
   if (!me?.player) {
     return (
       <div className="app-shell">
@@ -154,10 +222,35 @@ export default function App() {
     );
   }
 
+  if (locked) {
+    return (
+      <div className="app-shell">
+        <div className="frame">
+          <Paywall
+            me={me}
+            busy={billingBusy}
+            onCheckout={startCheckout}
+            onLogout={logout}
+            toast={pushToast}
+            refreshMe={refreshMe}
+          />
+        </div>
+        <Toasts toasts={toasts} />
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <div className="frame">
-        <Hud me={me} refreshMe={refreshMe} onOpenQuests={() => setTab('quests')} />
+        <Hud me={me} refreshMe={refreshMe} onOpenQuests={() => setTab('quests')} onOpenBilling={() => setTab('profile')} />
+
+        {billing && !billing.configured && (
+          <p className="banner banner--warn">
+            🔓 Payments not connected — <strong>preview mode</strong>. Add Stripe keys to charge{' '}
+            {billing.priceLabel}/{billing.interval}.
+          </p>
+        )}
 
         <main className="screen">
           {chatId ? (
@@ -189,7 +282,17 @@ export default function App() {
                 />
               )}
               {tab === 'quests' && <QuestScreen me={me} applyState={applyState} toast={pushToast} />}
-              {tab === 'profile' && <ProfileScreen me={me} onLogout={logout} toast={pushToast} />}
+              {tab === 'profile' && (
+                <ProfileScreen
+                  me={me}
+                  onLogout={logout}
+                  toast={pushToast}
+                  applyState={applyState}
+                  onCheckout={startCheckout}
+                  onOpenPortal={openPortal}
+                  billingBusy={billingBusy}
+                />
+              )}
             </>
           )}
         </main>
