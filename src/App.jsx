@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, getToken, setToken } from './api.js';
+import { api, applyTheme, getToken, setToken } from './api.js';
 import AuthScreen from './components/AuthScreen.jsx';
 import Hud from './components/Hud.jsx';
 import DeckScreen from './components/DeckScreen.jsx';
@@ -9,15 +9,17 @@ import QuestScreen from './components/QuestScreen.jsx';
 import ProfileScreen from './components/ProfileScreen.jsx';
 import MatchOverlay from './components/MatchOverlay.jsx';
 import Paywall from './components/Paywall.jsx';
+import MapScreen from './components/MapScreen.jsx';
 
 const TABS = [
   { id: 'deck', label: 'SWIPE', icon: '🃏' },
   { id: 'matches', label: 'MATCHES', icon: '💞' },
+  { id: 'map', label: 'MAP', icon: '🗺️' },
   { id: 'quests', label: 'QUESTS', icon: '📜' },
   { id: 'profile', label: 'YOU', icon: '🎖️' },
 ];
 
-const STATE_KEYS = ['player', 'quests', 'achievements', 'shop', 'billing', 'profile'];
+const STATE_KEYS = ['player', 'quests', 'achievements', 'shop', 'billing', 'profile', 'activities'];
 
 function pickState(data) {
   const out = {};
@@ -211,6 +213,13 @@ export default function App() {
   const billing = me?.billing;
   const locked = Boolean(billing?.enforced && !billing?.entitled);
 
+  useEffect(() => {
+    if (!me?.player) return;
+    const s = me.player.settings || {};
+    applyTheme(s.theme || 'neon');
+    document.documentElement.dataset.motion = s.motion === false ? 'off' : 'on';
+  }, [me?.player?.settings?.theme, me?.player?.settings?.motion]);
+
   if (!me?.player) {
     return (
       <div className="app-shell">
@@ -282,6 +291,7 @@ export default function App() {
                 />
               )}
               {tab === 'quests' && <QuestScreen me={me} applyState={applyState} toast={pushToast} />}
+              {tab === 'map' && <MapScreen me={me} applyState={applyState} toast={pushToast} />}
               {tab === 'profile' && (
                 <ProfileScreen
                   me={me}
