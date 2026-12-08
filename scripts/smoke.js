@@ -433,8 +433,10 @@ async function main() {
   });
   assert.equal(goodProfile.status, 200, 'text-only bio accepted');
   assert.equal(goodProfile.data.player.bio, 'Night hikes, cold brew, and co-op board games.');
-  assert.equal(goodProfile.data.profile.photoFree, true);
-  step('photo-free profile enforced (image data, image links, AI images and off-list avatars rejected)');
+  assert.equal(goodProfile.data.profile.photoFree, false, 'profiles are no longer photo-free');
+  assert.equal(goodProfile.data.profile.verifiedPhoto, true, 'a verified camera photo is required');
+  assert.ok(goodProfile.data.profile.options.interests.length >= 8, 'interest options are published');
+  step('profile text screened (image data, links, AI credits, off-list avatars rejected)');
 
   // --- activity map with real venues
   const mapRes = await call('/api/map');
