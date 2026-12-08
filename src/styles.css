@@ -1965,6 +1965,26 @@ input {
   margin-top: 10px;
   width: 100%;
 }
+.world-ghost {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.world-ghost:hover:not(:disabled) {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+.world-ghost:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 .hud-chip--pro {
   border-color: var(--gold) !important;
