@@ -1,0 +1,230 @@
+// Functional smoke test: boots the real server on a temp data dir and drives the whole game loop.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+
+const PORT = 3700 + Math.floor(Math.random() * 200);
+const BASE = `http://127.0.0.1:${PORT}`;
+const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'heartquest-'));
+
+const server = spawn(process.execPath, ['server/index.js'], {
+  env: { ...process.env, PORT: String(PORT), DATA_DIR, NODE_ENV: 'test' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+
+let serverLog = '';
+server.stdout.on('data', (d) => { serverLog += d.toString(); });
+server.stderr.on('data', (d) => { serverLog += d.toString(); });
+
+function cleanup(code) {
+  server.kill('SIGTERM');
+  setTimeout(() => {
+    try { rmSync(DATA_DIR, { recursive: true, force: true }); } catch { /* ignore */ }
+    process.exit(code);
+  }, 200);
+}
+
+async function waitForServer(timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${BASE}/api/health`);
+      if (res.ok) return await res.json();
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`server did not become ready\n${serverLog}`);
+}
+
+let token = '';
+async function call(pathname, { method = 'GET', body, auth = true } = {}) {
+  const headers = {};
+  if (auth && token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(`${BASE}${pathname}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => null);
+  return { status: res.status, data };
+}
+
+function step(name) {
+  console.log(`• ${name}`);
+}
+
+async function main() {
+  const health = await waitForServer();
+  assert.equal(health.ok, true, 'health endpoint should report ok');
+  step(`server up (${health.players} players, ${health.quests} quests defined)`);
+
+  // --- signup
+  const signup = await call('/api/auth/signup', {
+    method: 'POST',
+    auth: false,
+    body: { name: 'TestPlayer', code: '1234', avatar: '🦊', archetype: 'charmer' },
+  });
+  assert.equal(signup.status, 201, `signup failed: ${JSON.stringify(signup.data)}`);
+  token = signup.data.token;
+  assert.ok(token, 'signup returns a token');
+  assert.equal(signup.data.player.name, 'TestPlayer');
+  assert.equal(signup.data.player.energy, 20);
+  assert.equal(signup.data.quests.length, 5, 'five daily quests');
+  assert.equal(signup.data.achievements.length, 8, 'eight achievements');
+  step('signup creates player, quests and achievements');
+
+  // --- duplicate name rejected
+  const dup = await call('/api/auth/signup', {
+    method: 'POST',
+    auth: false,
+    body: { name: 'testplayer', code: '9999', avatar: '🐼', archetype: 'tactician' },
+  });
+  assert.equal(dup.status, 409, 'duplicate player name rejected');
+  step('duplicate name rejected with 409');
+
+  // --- wrong code rejected
+  const badLogin = await call('/api/auth/login', {
+    method: 'POST',
+    auth: false,
+    body: { name: 'TestPlayer', code: '0000' },
+  });
+  assert.equal(badLogin.status, 401, 'wrong code rejected');
+  step('wrong secret code rejected with 401');
+
+  // --- deck
+  const deck = await call('/api/deck');
+  assert.equal(deck.status, 200);
+  assert.equal(deck.data.cards.length, 16, 'full roster in deck');
+  const first = deck.data.cards[0];
+  assert.ok(first.chance >= 6 && first.chance <= 94, 'chance within bounds');
+  assert.ok(Array.isArray(first.ideal) && first.ideal.length === 2, 'card exposes ideal stats');
+  step(`deck deals ${deck.data.cards.length} cards (first: ${first.name} @ ${first.chance}%)`);
+
+  // --- swipe one card
+  const swipe1 = await call('/api/swipe', { method: 'POST', body: { charId: first.id, dir: 'like' } });
+  assert.equal(swipe1.status, 200, `swipe failed: ${JSON.stringify(swipe1.data)}`);
+  assert.equal(swipe1.data.player.energy, 19, 'like costs one heart');
+  assert.ok(swipe1.data.player.totals.swipes === 1);
+  step(`swipe resolved (matched=${swipe1.data.matched}, energy=${swipe1.data.player.energy})`);
+
+  // --- re-swiping the same card is rejected
+  const again = await call('/api/swipe', { method: 'POST', body: { charId: first.id, dir: 'like' } });
+  assert.equal(again.status, 409, 're-swiping a played card is rejected');
+  step('replay of a played card rejected with 409');
+
+  // --- keep playing until a match happens
+  let matchId = swipe1.data.matched ? swipe1.data.matchId : null;
+  const remaining = (await call('/api/deck')).data.cards;
+  let index = 0;
+  while (!matchId && index < remaining.length) {
+    const dir = index < 3 ? 'super' : 'like';
+    const res = await call('/api/swipe', { method: 'POST', body: { charId: remaining[index].id, dir } });
+    assert.equal(res.status, 200, `swipe ${index} failed: ${JSON.stringify(res.data)}`);
+    if (res.data.matched) matchId = res.data.matchId;
+    index += 1;
+  }
+  assert.ok(matchId, 'a match is won within the deck');
+  step(`match won after ${index} extra cards (match ${matchId.slice(0, 8)}…)`);
+
+  // --- matches list
+  const matches = await call('/api/matches');
+  assert.equal(matches.status, 200);
+  assert.ok(matches.data.matches.length >= 1, 'match appears in the match log');
+  assert.ok(matches.data.matches[0].character.name, 'match exposes the character');
+  assert.ok(matches.data.matches[0].lastMessage.text, 'character sent an opener');
+  step(`match log lists ${matches.data.matches.length} match(es)`);
+
+  // --- open chat
+  const chat = await call(`/api/matches/${matchId}`);
+  assert.equal(chat.status, 200);
+  assert.ok(chat.data.match.messages.length >= 1, 'chat starts with the character opener');
+  const startAffinity = chat.data.match.affinity;
+  step(`chat opened at ${startAffinity}% chemistry`);
+
+  // --- send a message
+  const sent = await call(`/api/matches/${matchId}/messages`, {
+    method: 'POST',
+    body: { text: 'You are amazing, what is your favourite thing to do on a Sunday?' },
+  });
+  assert.equal(sent.status, 200, `message failed: ${JSON.stringify(sent.data)}`);
+  assert.equal(sent.data.messages.length, 2, 'message + reply returned');
+  assert.ok(sent.data.reply.text.length > 0, 'character replied');
+  assert.ok(sent.data.affinity > startAffinity, 'chemistry increased from a good message');
+  assert.equal(sent.data.player.totals.messages, 1);
+  step(`message replied ("${sent.data.reply.text.slice(0, 42)}…") affinity ${startAffinity}→${sent.data.affinity}`);
+
+  // --- gift
+  const gift = await call(`/api/matches/${matchId}/gift`, { method: 'POST' });
+  assert.equal(gift.status, 200, `gift failed: ${JSON.stringify(gift.data)}`);
+  assert.ok(gift.data.affinity >= sent.data.affinity + 12, 'gift adds chemistry');
+  step(`gift raised chemistry to ${gift.data.affinity}%`);
+
+  // --- quests complete + claim
+  const me = await call('/api/me');
+  const claimable = me.data.quests.filter((q) => q.claimable);
+  assert.ok(claimable.length >= 1, 'at least one daily quest is claimable');
+  const coinsBefore = me.data.player.coins;
+  const claimed = await call('/api/quests/claim', { method: 'POST', body: { id: claimable[0].id } });
+  assert.equal(claimed.status, 200, `claim failed: ${JSON.stringify(claimed.data)}`);
+  assert.equal(claimed.data.player.coins, coinsBefore + claimable[0].reward.coins, 'quest pays coins');
+  step(`claimed quest "${claimable[0].title}" for ${claimable[0].reward.coins} coins`);
+
+  // --- double claim rejected
+  const doubleClaim = await call('/api/quests/claim', { method: 'POST', body: { id: claimable[0].id } });
+  assert.equal(doubleClaim.status, 409, 'quest cannot be claimed twice');
+  step('duplicate quest claim rejected');
+
+  // --- shop
+  const shop = await call('/api/shop', { method: 'POST', body: { item: 'energy_refill' } });
+  assert.equal(shop.status, 200, `shop failed: ${JSON.stringify(shop.data)}`);
+  assert.equal(shop.data.player.energy, 20, 'refill restores all hearts');
+  step('shop refill restores hearts to 20');
+
+  // --- leaderboard
+  const board = await call('/api/leaderboard');
+  assert.equal(board.status, 200);
+  assert.ok(board.data.entries.length >= 1);
+  assert.equal(board.data.entries[0].name, 'TestPlayer');
+  step(`leaderboard has ${board.data.totalPlayers} player(s), rank #${board.data.you.rank}`);
+
+  // --- characters roster
+  const roster = await call('/api/characters');
+  assert.equal(roster.status, 200);
+  assert.ok(roster.data.characters.some((c) => c.matched), 'roster marks matched characters');
+  step('roster marks matched characters');
+
+  // --- login restores the same save
+  const login = await call('/api/auth/login', { method: 'POST', auth: false, body: { name: 'TestPlayer', code: '1234' } });
+  assert.equal(login.status, 200, 'login works');
+  token = login.data.token;
+  assert.ok(login.data.player.totals.swipes > 0, 'save persisted across sessions');
+  const persisted = await call('/api/matches');
+  assert.ok(persisted.data.matches.length >= 1, 'matches persisted to disk');
+  step('login restores the saved game state');
+
+  // --- unauthorized access blocked
+  const noAuth = await fetch(`${BASE}/api/me`);
+  assert.equal(noAuth.status, 401, 'protected routes require a token');
+  step('protected route rejects anonymous access');
+
+  // --- SPA fallback for built client
+  const page = await fetch(`${BASE}/`);
+  const html = await page.text();
+  assert.equal(page.status, 200, 'index served');
+  assert.ok(html.includes('<div id="root">'), 'built client is served');
+  step('built client served from dist');
+
+  console.log('\n✅ all smoke checks passed');
+  cleanup(0);
+}
+
+main().catch((err) => {
+  console.error('\n❌ smoke test failed:', err.message);
+  if (serverLog) console.error(serverLog.slice(-2000));
+  cleanup(1);
+});
