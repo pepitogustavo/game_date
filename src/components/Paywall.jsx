@@ -91,7 +91,7 @@ export default function Paywall({ me, busy, onCheckout, onLogout, toast, refresh
       </div>
 
       <p className="paywall-foot">
-        Photo-free by design — profiles use a text avatar and a short bio, never uploaded or AI-generated
+        Every profile is one confirmed live-camera photo — no avatars, no uploads, no AI-generated
         images.
       </p>
     </div>

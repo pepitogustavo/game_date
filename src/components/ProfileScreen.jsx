@@ -100,7 +100,18 @@ export default function ProfileScreen({
   return (
     <div className="profile">
       <div className="player-card">
-        <div className="player-avatar" aria-hidden="true">{player.avatar}</div>
+        {player.photo?.url ? (
+          <img
+            className="player-photo"
+            src={photoSrc(player.photo.url)}
+            alt="Your verified photo"
+            draggable="false"
+          />
+        ) : (
+          <div className="player-avatar" aria-hidden="true">
+            {player.name.slice(0, 1).toUpperCase()}
+          </div>
+        )}
         <div className="player-id">
           <h2 className="pixel">{player.name}</h2>
           <span className="player-class">
@@ -394,7 +405,11 @@ export default function ProfileScreen({
         {(board?.entries || []).map((entry) => (
           <li key={entry.id} className={`board-row ${entry.id === player.id ? 'is-you' : ''}`}>
             <span className="board-rank">#{entry.rank}</span>
-            <span className="board-avatar" aria-hidden="true">{entry.avatar}</span>
+            {entry.photo ? (
+              <img className="board-photo" src={photoSrc(entry.photo)} alt="" draggable="false" />
+            ) : (
+              <span className="board-avatar" aria-hidden="true">{entry.initial}</span>
+            )}
             <span className="board-name">{entry.name}</span>
             <span className="board-level">LV {entry.level}</span>
             <span className="board-xp">{entry.xp} XP</span>
