@@ -208,7 +208,7 @@ export async function createCheckoutSession(player, req) {
     body: {
       mode: 'subscription',
       line_items: [{ price: cfg.priceId, quantity: 1 }],
-      success_url: `${base}/?billing=success`,
+      success_url: `${base}/?billing=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${base}/?billing=cancel`,
       client_reference_id: player.id,
       customer: m.stripeCustomerId || undefined,
@@ -233,11 +233,34 @@ export async function createPortalSession(player, req) {
   return { url: session.url };
 }
 
-/** Re-read the subscription from Stripe (used right after checkout returns). */
-export async function refreshFromStripe(player) {
+/** Re-read entitlement from Stripe (used right after checkout returns). */
+export async function refreshFromStripe(player, sessionId) {
   const m = ensureMembership(player);
-  if (!m.stripeSubscriptionId) return null;
-  const sub = await stripeRequest('GET', `/subscriptions/${encodeURIComponent(m.stripeSubscriptionId)}`);
+
+  // Most reliable path: the checkout session id returned in success_url.
+  if (sessionId) {
+    const session = await stripeRequest('GET', `/checkout/sessions/${encodeURIComponent(sessionId)}`);
+    if (session.client_reference_id && session.client_reference_id !== player.id) {
+      throw billingError('That checkout session belongs to another account.', 'wrong_session', 403);
+    }
+    if (typeof session.customer === 'string') m.stripeCustomerId = session.customer;
+    const subscriptionId =
+      typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
+    if (subscriptionId) m.stripeSubscriptionId = subscriptionId;
+    m.updatedAt = Date.now();
+  }
+
+  let subscriptionId = m.stripeSubscriptionId;
+  if (!subscriptionId && m.stripeCustomerId) {
+    const list = await stripeRequest(
+      'GET',
+      `/subscriptions?customer=${encodeURIComponent(m.stripeCustomerId)}&status=all&limit=1`,
+    );
+    subscriptionId = list?.data?.[0]?.id || null;
+  }
+  if (!subscriptionId) return null;
+
+  const sub = await stripeRequest('GET', `/subscriptions/${encodeURIComponent(subscriptionId)}`);
   applySubscriptionToPlayer(player, sub);
   return sub;
 }
