@@ -956,7 +956,18 @@ app.patch('/api/profile', auth, (req, res) => {
   }
   persist();
 
-  return res.json({ profile: { avatar: player.avatar, bio: player.bio || '', persona: personaState(player) }, ...playerState(player) });
+  // playerState() also carries a `profile` block (avatar list, bio cap, policy),
+  // so merge into it instead of letting the spread replace the fresh answers.
+  const state = playerState(player);
+  return res.json({
+    ...state,
+    profile: {
+      ...(state.profile || {}),
+      avatar: player.avatar,
+      bio: player.bio || '',
+      persona: personaState(player),
+    },
+  });
 });
 
 /* --------------------------------------------------------------- leaderboard */
