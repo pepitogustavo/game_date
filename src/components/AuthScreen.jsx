@@ -9,7 +9,7 @@ const CLASSES = [
 
 const HIGHLIGHTS = ['🌍 Worldwide map', '📸 Verified real photos', '📅 Real meetups'];
 
-export default function AuthScreen({ onAuthed, toast }) {
+export default function AuthScreen({ onAuthed, toast, onExplore }) {
   const [mode, setMode] = useState('signup');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -146,6 +146,12 @@ export default function AuthScreen({ onAuthed, toast }) {
           ? 'Your secret code is your save file. Write it down — you need it to continue.'
           : 'Enter the same name and code you used when you created your player.'}
       </p>
+
+      {onExplore && (
+        <button type="button" className="world-ghost auth-explore" onClick={onExplore}>
+          🌍 SEE THE LIVE WORLD MAP FIRST
+        </button>
+      )}
     </div>
   );
 }
