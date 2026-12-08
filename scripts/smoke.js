@@ -198,6 +198,161 @@ async function main() {
   assert.ok(roster.data.characters.some((c) => c.matched), 'roster marks matched characters');
   step('roster marks matched characters');
 
+  // --- subscription plan is published and not faking payment
+  const health = await waitForServer();
+  assert.equal(health.price, '$12.99');
+  assert.equal(health.interval, 'month');
+  assert.equal(health.trialDays, 7);
+  assert.equal(health.billingConfigured, false, 'no Stripe keys in the test env');
+  step(`plan published: ${health.price}/${health.interval}, billing ${health.billingConfigured ? 'live' : 'preview'}`);
+
+  const meBilling = await call('/api/me');
+  assert.ok(meBilling.data.billing, 'billing state is exposed');
+  assert.equal(meBilling.data.billing.priceCents, 1299);
+  assert.equal(meBilling.data.billing.enforced, false, 'gameplay stays open until payments are connected');
+  assert.equal(meBilling.data.billing.entitled, true);
+  step('membership state exposed ($12.99/mo, 1299 cents, not yet enforced)');
+
+  // --- options / tweaks persist
+  const settings = await call('/api/settings', {
+    method: 'PATCH',
+    body: { theme: 'sunset', hideSeen: true, minChance: 25, motion: false },
+  });
+  assert.equal(settings.status, 200);
+  assert.equal(settings.data.player.settings.theme, 'sunset');
+  assert.equal(settings.data.player.settings.minChance, 25);
+  assert.equal(settings.data.player.settings.motion, false);
+  step('player options saved (theme, filters, motion)');
+
+  const badTheme = await call('/api/settings', { method: 'PATCH', body: { theme: 'rainbow' } });
+  assert.equal(badTheme.status, 400, 'unknown theme rejected');
+  step('invalid option rejected');
+
+  // --- photo-free profiles: no photos, no AI images
+  const photoBio = await call('/api/profile', {
+    method: 'PATCH',
+    body: { bio: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg' },
+  });
+  assert.equal(photoBio.status, 400, 'image data rejected in bio');
+
+  const photoUrl = await call('/api/profile', {
+    method: 'PATCH',
+    body: { bio: 'see my photo https://example.com/me.jpg' },
+  });
+  assert.equal(photoUrl.status, 400, 'image links rejected');
+
+  const aiBio = await call('/api/profile', {
+    method: 'PATCH',
+    body: { bio: 'midjourney portrait of me' },
+  });
+  assert.equal(aiBio.status, 400, 'AI image text rejected');
+
+  const badAvatar = await call('/api/profile', { method: 'PATCH', body: { avatar: '🖼️' } });
+  assert.equal(badAvatar.status, 400, 'avatar outside the allowed set rejected');
+
+  const goodProfile = await call('/api/profile', {
+    method: 'PATCH',
+    body: { bio: 'Night hikes, cold brew, and co-op board games.', avatar: '🦊' },
+  });
+  assert.equal(goodProfile.status, 200, 'text-only bio accepted');
+  assert.equal(goodProfile.data.player.bio, 'Night hikes, cold brew, and co-op board games.');
+  assert.equal(goodProfile.data.profile.photoFree, true);
+  step('photo-free profile enforced (image data, image links, AI images and off-list avatars rejected)');
+
+  // --- activity map with real venues
+  const mapRes = await call('/api/map');
+  assert.equal(mapRes.status, 200);
+  assert.ok(mapRes.data.cities.length >= 10, 'world cities available');
+  assert.ok(mapRes.data.venues.length >= 2, 'venues for the chosen city');
+  const venue = mapRes.data.venues[0];
+  assert.ok(typeof venue.lat === 'number' && typeof venue.lon === 'number', 'venues carry real coordinates');
+  assert.ok(venue.matching.length > 0, 'venues are tagged with activities');
+  step(`map: ${mapRes.data.city.name} with ${mapRes.data.venues.length} real venues`);
+
+  const prefs = await call('/api/activities/prefs', {
+    method: 'POST',
+    body: { cityId: 'tokyo', activityIds: ['coffee', 'games'] },
+  });
+  assert.equal(prefs.status, 200);
+  assert.equal(prefs.data.player.home.cityId, 'tokyo');
+  const tokyoMap = await call('/api/map');
+  assert.equal(tokyoMap.data.city.id, 'tokyo');
+  assert.ok(tokyoMap.data.venues.every((v) => v.cityId === 'tokyo'), 'venues follow the city');
+  step('registering a city + activities moves the map to real Tokyo venues');
+
+  const badCity = await call('/api/activities/prefs', {
+    method: 'POST',
+    body: { cityId: 'atlantis', activityIds: ['coffee'] },
+  });
+  assert.equal(badCity.status, 400, 'unknown city rejected');
+
+  // --- compatibility task
+  const coffee = mapRes.data.activities.find((a) => a.id === 'coffee');
+  const shortAnswers = await call('/api/activities/coffee/task', { method: 'POST', body: { answers: [0] } });
+  assert.equal(shortAnswers.status, 400, 'answers must cover every question');
+
+  const coinsBeforeTask = (await call('/api/me')).data.player.coins;
+  const task = await call('/api/activities/coffee/task', {
+    method: 'POST',
+    body: { answers: coffee.questions.map(() => 0) },
+  });
+  assert.equal(task.status, 200);
+  assert.ok(task.data.results.length >= 3, 'similarity results returned');
+  const top = task.data.results[0];
+  assert.ok(top.score >= 0 && top.score <= 100, 'score is a percentage');
+  assert.ok(task.data.results[0].score >= task.data.results.at(-1).score, 'results sorted by similarity');
+  assert.equal((await call('/api/me')).data.player.coins, coinsBeforeTask + 15, 'first completion pays coins');
+  step(`task scored ${task.data.results.length} characters (top ${top.character.name} ${top.score}%)`);
+
+  const repeatTask = await call('/api/activities/coffee/task', {
+    method: 'POST',
+    body: { answers: coffee.questions.map(() => 1) },
+  });
+  assert.equal(repeatTask.status, 200);
+  assert.equal(repeatTask.data.reward, null, 'no double reward for the same task');
+  step('re-running a task re-scores without paying twice');
+
+  // --- meetup planning
+  const matchedChar = matches.data.matches[0].character.id;
+  const meetup = await call('/api/meetups', {
+    method: 'POST',
+    body: {
+      matchId,
+      activityId: 'coffee',
+      venueId: venue.id,
+      when: new Date(Date.now() + 86400000).toISOString(),
+    },
+  });
+  assert.equal(meetup.status, 200);
+  assert.equal(meetup.data.meetup.charId, matchedChar);
+  assert.equal(meetup.data.meetup.venueName, venue.name);
+  assert.ok(meetup.data.meetup.lat === venue.lat, 'meetup keeps venue coordinates for the map');
+  step(`date planned at ${meetup.data.meetup.venueName}`);
+
+  const pastDate = await call('/api/meetups', {
+    method: 'POST',
+    body: { matchId, activityId: 'coffee', venueId: venue.id, when: new Date(Date.now() - 60000).toISOString() },
+  });
+  assert.equal(pastDate.status, 400, 'a date in the past is rejected');
+
+  const unmatch = await call('/api/meetups', {
+    method: 'POST',
+    body: {
+      matchId: 'nope',
+      activityId: 'coffee',
+      venueId: venue.id,
+      when: new Date(Date.now() + 86400000).toISOString(),
+    },
+  });
+  assert.equal(unmatch.status, 404, 'you must match before planning a date');
+  step('meetup validation: no past dates, no dates without a match');
+
+  const meetupList = await call('/api/meetups');
+  assert.equal(meetupList.data.meetups.length, 1, 'planned date persisted');
+  const mapWithDate = await call('/api/map');
+  assert.equal(mapWithDate.data.meetups.length, 1, 'map shows the planned date');
+  step('planned date appears on the activity map');
+
   // --- login restores the same save
   const login = await call('/api/auth/login', { method: 'POST', auth: false, body: { name: 'TestPlayer', code: '1234' } });
   assert.equal(login.status, 200, 'login works');
