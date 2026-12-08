@@ -551,6 +551,28 @@ async function main() {
   assert.ok(persisted.data.matches.length >= 1, 'matches persisted to disk');
   step('login restores the saved game state');
 
+  // --- free demo pass: every screen, no photo, nothing public
+  const demo = await call('/api/demo/start', { method: 'POST', auth: false, body: {} });
+  assert.equal(demo.status, 201, 'demo pass starts without an account');
+  assert.equal(demo.data.demo, true, 'demo flag reaches the client');
+  const demoHeaders = { authorization: `Bearer ${demo.data.token}` };
+  const demoDeck = await fetch(`${BASE}/api/deck`, { headers: demoHeaders });
+  assert.equal(demoDeck.status, 200, 'demo pass opens the deck without a photo');
+  const demoMatches = await (await fetch(`${BASE}/api/matches`, { headers: demoHeaders })).json();
+  assert.ok(demoMatches.matches.length >= 1, 'demo pass has matches to open');
+  const demoWorld = await (await fetch(`${BASE}/api/world`, { headers: demoHeaders })).json();
+  assert.equal(demoWorld.signedIn, true, 'demo pass sees the world map signed in');
+  const demoBoard = await (await fetch(`${BASE}/api/leaderboard`, { headers: demoHeaders })).json();
+  assert.ok(
+    !demoBoard.entries.some((e) => e.name === demo.data.player.name),
+    'demo player stays off the leaderboard',
+  );
+  step('demo pass unlocks every screen without a photo and stays off public boards');
+
+  // A real account still cannot play without a verified photo.
+  const noPhoto = await fetch(`${BASE}/api/deck`);
+  assert.equal(noPhoto.status, 401, 'a real anonymous visitor still hits the photo-protected gate');
+
   // --- unauthorized access blocked
   const noAuth = await fetch(`${BASE}/api/me`);
   assert.equal(noAuth.status, 401, 'protected routes require a token');
