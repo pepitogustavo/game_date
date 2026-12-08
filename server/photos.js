@@ -260,6 +260,8 @@ export function readPhoto(player) {
 
 /** Play routes require a photo that has been captured and confirmed. */
 export function requireConfirmedPhoto(req, res, next) {
+  // The demo pass is explicitly photo-free so every screen can be inspected.
+  if (req.player?.demo) return next();
   if (req.player?.photo?.confirmedAt) return next();
   return res.status(403).json({
     error: 'photo_required',

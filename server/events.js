@@ -111,6 +111,7 @@ export function createEvent(player, value) {
     id: crypto.randomUUID(),
     hostId: player.id,
     hostName: player.name,
+    demo: Boolean(player.demo),
     hostAvatar: player.avatar,
     hostLook: player.look || null,
     ...value,
@@ -154,6 +155,8 @@ export function listEvents(db, { cityId = null, viewerId = null, includePast = f
   const now = Date.now() - 60 * 60 * 1000;
   return Object.values(db.events || {})
     .filter((e) => (includePast ? true : e.when >= now))
+    // Events placed by a demo pass are only visible inside that demo session.
+    .filter((e) => (e.demo ? e.hostId === viewerId : true))
     .filter((e) => (cityId ? e.cityId === cityId : true))
     .sort((a, b) => a.when - b.when)
     .slice(0, limit)
