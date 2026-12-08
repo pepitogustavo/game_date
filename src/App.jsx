@@ -270,7 +270,7 @@ export default function App() {
 
   const photo = me.player.photo || { hasPhoto: false, confirmed: false };
 
-  if (!photo.confirmed) {
+  if (!photo.confirmed && !me.demo) {
     return (
       <div className="app-shell">
         <div className="frame">
@@ -286,7 +286,18 @@ export default function App() {
       <div className="frame">
         <Hud me={me} refreshMe={refreshMe} onOpenQuests={() => setTab('quests')} onOpenBilling={() => setTab('profile')} />
 
-        {billing && !billing.configured && (
+        {me.demo && (
+          <div className="banner banner--demo">
+            <span>
+              🎟️ <strong>DEMO PASS</strong> — every screen is unlocked and nothing is saved.
+            </span>
+            <button type="button" className="btn btn--ghost btn--small" onClick={logout}>
+              EXIT DEMO
+            </button>
+          </div>
+        )}
+
+        {billing && !billing.configured && !me.demo && (
           <p className="banner banner--warn">
             🔓 Payments not connected — <strong>preview mode</strong>. Add Stripe keys to charge{' '}
             {billing.priceLabel}/{billing.interval}.

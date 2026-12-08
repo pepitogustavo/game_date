@@ -35,6 +35,21 @@ export default function AuthScreen({ onAuthed, toast, onExplore }) {
     }
   }
 
+  async function startDemo() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const data = await api('/api/demo/start', { method: 'POST', body: { archetype } });
+      toast?.('Demo pass active — every screen is unlocked.', 'level');
+      await onAuthed(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="auth">
       <header className="auth-hero">
@@ -152,6 +167,10 @@ export default function AuthScreen({ onAuthed, toast, onExplore }) {
           🌍 SEE THE LIVE WORLD MAP FIRST
         </button>
       )}
+
+      <button type="button" className="world-ghost auth-demo" onClick={startDemo} disabled={busy}>
+        🎟️ FREE DEMO PASS — LOOK AROUND
+      </button>
     </div>
   );
 }
