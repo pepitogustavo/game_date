@@ -21,6 +21,14 @@ import {
 } from './billing.js';
 import { NO_PHOTO_POLICY, profileMeta, validateProfilePatch } from './profile.js';
 import {
+  EVENT_META,
+  createEvent,
+  listEvents,
+  publicEvent,
+  validateEventInput,
+} from './events.js';
+import { buildWorld } from './world.js';
+import {
   ACTIVITIES,
   ACTIVITIES_BY_ID,
   CITIES,
@@ -204,6 +212,14 @@ function matchSummary(match) {
   };
 }
 
+function stampSeen(player) {
+  const now = Date.now();
+  if (!player.lastSeen || now - player.lastSeen > 60_000) {
+    player.lastSeen = now;
+    persist();
+  }
+}
+
 function auth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
@@ -211,7 +227,22 @@ function auth(req, res, next) {
   const player = playerId ? db.players[playerId] : null;
   if (!player) return fail(res, 401, 'unauthorized', 'Session expired. Please sign in again.');
   tickEnergy(player);
+  stampSeen(player);
   req.player = player;
+  next();
+}
+
+/** Public routes still recognise a signed-in visitor when a token is present. */
+function optionalAuth(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const playerId = token ? db.tokens[token] : null;
+  const player = playerId ? db.players[playerId] : null;
+  if (player) {
+    tickEnergy(player);
+    stampSeen(player);
+    req.player = player;
+  }
   next();
 }
 
@@ -665,6 +696,72 @@ app.get('/api/map', auth, (req, res) => {
 app.get('/api/meetups', auth, (req, res) => {
   const a = ensureActivityProfile(req.player);
   res.json({ meetups: Object.values(a.meetups) });
+});
+
+/**
+ * The world map is public: every visitor, signed in or not, sees the live world
+ * and every event people have placed on it.
+ */
+app.get('/api/world', optionalAuth, (req, res) => {
+  const viewerId = req.player ? req.player.id : null;
+  const world = buildWorld(db, { viewerId });
+  let you = null;
+  if (req.player) {
+    const a = ensureActivityProfile(req.player);
+    you = {
+      cityId: a.cityId,
+      meetups: Object.values(a.meetups).map((m) => ({
+        id: m.id,
+        venueName: m.venueName,
+        lat: m.lat,
+        lon: m.lon,
+        when: m.when,
+      })),
+    };
+  }
+  res.json({ ...world, you, signedIn: Boolean(req.player), eventKinds: EVENT_META.kinds });
+});
+
+app.get('/api/events', optionalAuth, (req, res) => {
+  const cityId = req.query.city ? String(req.query.city) : null;
+  res.json({ events: listEvents(db, { cityId, viewerId: req.player ? req.player.id : null }) });
+});
+
+app.post('/api/events', auth, (req, res) => {
+  const result = validateEventInput(req.body || {});
+  if (result.error) return fail(res, 400, result.error.code, result.error.message);
+  const event = createEvent(req.player, result.value);
+  db.events[event.id] = event;
+  persistNow();
+  res.json({ event: publicEvent(event, req.player.id), eventKinds: EVENT_META.kinds });
+});
+
+app.post('/api/events/:id/join', auth, (req, res) => {
+  const event = db.events[req.params.id];
+  if (!event) return fail(res, 404, 'no_event', 'That event is no longer on the map.');
+  if (!Array.isArray(event.guests)) event.guests = [];
+  const at = event.guests.indexOf(req.player.id);
+  if (at >= 0) {
+    event.guests.splice(at, 1);
+  } else {
+    if (event.capacity && event.guests.length >= event.capacity) {
+      return fail(res, 409, 'event_full', 'That event is already full.');
+    }
+    event.guests.push(req.player.id);
+  }
+  persistNow();
+  res.json({ event: publicEvent(event, req.player.id) });
+});
+
+app.delete('/api/events/:id', auth, (req, res) => {
+  const event = db.events[req.params.id];
+  if (!event) return fail(res, 404, 'no_event', 'That event is no longer on the map.');
+  if (event.hostId !== req.player.id) {
+    return fail(res, 403, 'not_host', 'Only the host can remove this event.');
+  }
+  delete db.events[req.params.id];
+  persistNow();
+  res.json({ ok: true });
 });
 
 app.post('/api/meetups', auth, requireMembership, (req, res) => {
