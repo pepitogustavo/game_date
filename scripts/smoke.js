@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import assert from 'node:assert/strict';
 
 const PORT = 3700 + Math.floor(Math.random() * 200);
@@ -41,6 +42,56 @@ async function waitForServer(timeoutMs = 15000) {
 }
 
 let token = '';
+
+/* --- synthetic camera frames for the photo gate --------------------------- */
+const CRC_TABLE = (() => {
+  const table = new Int32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c;
+  }
+  return table;
+})();
+
+function crc32(buf) {
+  let c = -1;
+  for (let i = 0; i < buf.length; i += 1) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ -1) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, crc]);
+}
+
+function pngBuffer({ width = 320, height = 320, text = null } = {}) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const raw = Buffer.alloc(height * (1 + width * 4));
+  const noise = crypto.randomBytes(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    raw[y * (1 + width * 4)] = 0;
+    noise.copy(raw, y * (1 + width * 4) + 1, y * width * 4, (y + 1) * width * 4);
+  }
+  const chunks = [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', ihdr)];
+  if (text) chunks.push(pngChunk('tEXt', Buffer.concat([Buffer.from('Comment\0', 'latin1'), Buffer.from(text, 'latin1')])));
+  chunks.push(pngChunk('IDAT', zlib.deflateSync(raw)));
+  chunks.push(pngChunk('IEND', Buffer.alloc(0)));
+  return Buffer.concat(chunks);
+}
+
+function pngDataUrl(options) {
+  return `data:image/png;base64,${pngBuffer(options).toString('base64')}`;
+}
+
 async function call(pathname, { method = 'GET', body, auth = true } = {}) {
   const headers = {};
   if (auth && token) headers.Authorization = `Bearer ${token}`;
@@ -77,6 +128,131 @@ async function main() {
   assert.equal(signup.data.quests.length, 5, 'five daily quests');
   assert.equal(signup.data.achievements.length, 8, 'eight achievements');
   step('signup creates player, quests and achievements');
+
+  // --- play is locked until a real photo is captured and confirmed
+  const locked = await call('/api/deck');
+  assert.equal(locked.status, 403, 'deck locked without a confirmed photo');
+  assert.equal(locked.data.error, 'photo_required');
+  assert.equal(locked.data.photo.confirmed, false);
+  step('deck locked until the photo is confirmed (403 photo_required)');
+
+  const challenge = await call('/api/photos/challenge', { method: 'POST', body: {} });
+  assert.equal(challenge.status, 200);
+  assert.ok(challenge.data.id && challenge.data.gesture, 'camera challenge issued');
+
+  const still = await call('/api/photos/capture', {
+    method: 'POST',
+    body: { challengeId: challenge.data.id, image: pngDataUrl(), frames: 1, motion: 0 },
+  });
+  assert.equal(still.status, 400, 'a single still frame is rejected');
+  assert.equal(still.data.error, 'liveness_failed');
+
+  const ai = await call('/api/photos/capture', {
+    method: 'POST',
+    body: { challengeId: challenge.data.id, image: pngDataUrl({ text: 'rendered by midjourney' }), frames: 3, motion: 0.2 },
+  });
+  assert.equal(ai.status, 400, 'AI-generated image rejected');
+  assert.equal(ai.data.error, 'ai_image');
+
+  const shot = await call('/api/photos/capture', {
+    method: 'POST',
+    body: { challengeId: challenge.data.id, image: pngDataUrl({ text: 'screenshot from snipping tool' }), frames: 3, motion: 0.2 },
+  });
+  assert.equal(shot.status, 400, 'screenshot rejected');
+  assert.equal(shot.data.error, 'screenshot_image');
+
+  const captured = await call('/api/photos/capture', {
+    method: 'POST',
+    body: { challengeId: challenge.data.id, image: pngDataUrl(), frames: 3, motion: 0.24 },
+  });
+  assert.equal(captured.status, 200, `live capture failed: ${JSON.stringify(captured.data)}`);
+  assert.equal(captured.data.photo.hasPhoto, true);
+  assert.equal(captured.data.photo.confirmed, false, 'capture still needs confirmation');
+
+  const stillLocked = await call('/api/deck');
+  assert.equal(stillLocked.status, 403, 'unconfirmed capture does not unlock play');
+
+  const confirmed = await call('/api/photos/confirm', { method: 'POST', body: {} });
+  assert.equal(confirmed.status, 200, `confirm failed: ${JSON.stringify(confirmed.data)}`);
+  assert.equal(confirmed.data.photo.confirmed, true);
+  assert.ok(confirmed.data.photo.url, 'confirmed photo exposes a URL');
+
+  const photoRes = await fetch(`${BASE}${confirmed.data.photo.url}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(photoRes.status, 200, 'photo is served to its owner');
+  assert.equal(photoRes.headers.get('content-type'), 'image/png');
+  step('camera capture: liveness, AI image and screenshot rejected, live photo confirmed');
+
+  // --- profile answers drive the daily tasks
+  const answers = await call('/api/profile', {
+    method: 'PATCH',
+    body: {
+      bio: 'Runs at dawn, bakes badly, still says yes.',
+      vibe: 'outdoors',
+      availability: 'weekends',
+      area: 'north',
+      lookingFor: 'activity-partner',
+      interests: ['coffee', 'hiking', 'live-music'],
+    },
+  });
+  assert.equal(answers.status, 200, `profile answers rejected: ${JSON.stringify(answers.data)}`);
+  assert.equal(answers.data.profile.persona.answered, true, 'all four answers stored');
+  assert.deepEqual(answers.data.profile.persona.interests, ['coffee', 'hiking', 'live-music']);
+  assert.equal(answers.data.profile.persona.availabilityLabel, 'Weekends');
+
+  const meWithTasks = await call('/api/me');
+  const daily = meWithTasks.data.dailyTasks;
+  assert.equal(daily.tasks.length, 3, 'three tasks dealt for today');
+  assert.ok(daily.forYouCount >= 1, 'interest-matching tasks are flagged for you');
+  assert.ok(daily.tasks[0].forYou, 'for-you tasks rise to the top');
+  const forYouIds = daily.tasks.filter((t) => t.forYou).map((t) => t.activityId);
+  assert.ok(forYouIds.every((id) => ['coffee', 'hiking', 'live-music'].includes(id)), 'for-you tasks come from the listed interests');
+  step(`answers deal ${daily.tasks.length} tasks (${daily.forYouCount} for you: ${forYouIds.join(', ')})`);
+
+  // --- the same answers deal the same tasks to someone else
+  const twin = await call('/api/auth/signup', {
+    method: 'POST',
+    auth: false,
+    body: { name: 'AnswerTwin', code: '4321', avatar: '🐼', archetype: 'explorer' },
+  });
+  assert.equal(twin.status, 201);
+  const twinToken = twin.data.token;
+  const twinAnswers = await fetch(`${BASE}/api/profile`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${twinToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      vibe: 'outdoors',
+      availability: 'weekends',
+      area: 'north',
+      lookingFor: 'activity-partner',
+      interests: ['coffee', 'hiking', 'live-music'],
+    }),
+  });
+  assert.equal(twinAnswers.status, 200, 'twin answers stored');
+  const twinMe = await fetch(`${BASE}/api/me`, { headers: { Authorization: `Bearer ${twinToken}` } }).then((r) => r.json());
+  assert.deepEqual(
+    twinMe.dailyTasks.tasks.map((t) => t.activityId),
+    daily.tasks.map((t) => t.activityId),
+    'identical answers deal identical tasks',
+  );
+  step('identical answers deal identical tasks to both players');
+
+  // --- the wall can be filtered to people who share an interest
+  const similarOn = await call('/api/settings', { method: 'PATCH', body: { similarOnly: true } });
+  assert.equal(similarOn.status, 200);
+  const similarDeck = await call('/api/deck');
+  assert.equal(similarDeck.status, 200);
+  assert.equal(similarDeck.data.filters.similarOnly, true, 'filter is reported back');
+  assert.ok(similarDeck.data.cards.length >= 1, 'similar filter keeps matching people');
+  assert.ok(
+    similarDeck.data.cards.every((c) => c.sharedInterests.length >= 1),
+    'every remaining card shares a listed interest',
+  );
+  const similarShared = similarDeck.data.cards[0].sharedInterests.map((i) => i.id);
+  assert.ok(similarShared.every((id) => ['coffee', 'hiking', 'live-music'].includes(id)));
+  await call('/api/settings', { method: 'PATCH', body: { similarOnly: false } });
+  step(`similar-to-you wall shows ${similarDeck.data.cards.length} people sharing ${similarShared.join(', ')}`);
 
   // --- duplicate name rejected
   const dup = await call('/api/auth/signup', {
