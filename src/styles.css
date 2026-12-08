@@ -2305,3 +2305,14 @@ input {
 }
 .stat-tile-value { font-size: 16px; color: var(--cyan); }
 .stat-tile-label { font-size: 9px; letter-spacing: 1px; color: var(--muted); }
+
+.result-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--cyan);
+  border-radius: 999px;
+  color: var(--cyan);
+  font-size: 9px;
+  letter-spacing: 1px;
+  vertical-align: middle;
+}
