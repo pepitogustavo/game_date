@@ -21,7 +21,7 @@ const TABS = [
   { id: 'profile', label: 'YOU', icon: '🎖️' },
 ];
 
-const STATE_KEYS = ['player', 'quests', 'achievements', 'shop', 'billing', 'profile', 'activities'];
+const STATE_KEYS = ['player', 'quests', 'achievements', 'shop', 'billing', 'profile', 'activities', 'demo'];
 
 function pickState(data) {
   const out = {};
