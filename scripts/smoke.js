@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 
 const PORT = 3700 + Math.floor(Math.random() * 200);
@@ -193,12 +194,12 @@ async function main() {
       availability: 'weekends',
       area: 'north',
       lookingFor: 'activity-partner',
-      interests: ['coffee', 'hiking', 'live-music'],
+      interests: ['coffee', 'hike', 'live'],
     },
   });
   assert.equal(answers.status, 200, `profile answers rejected: ${JSON.stringify(answers.data)}`);
   assert.equal(answers.data.profile.persona.answered, true, 'all four answers stored');
-  assert.deepEqual(answers.data.profile.persona.interests, ['coffee', 'hiking', 'live-music']);
+  assert.deepEqual(answers.data.profile.persona.interests, ['coffee', 'hike', 'live']);
   assert.equal(answers.data.profile.persona.availabilityLabel, 'Weekends');
 
   const meWithTasks = await call('/api/me');
@@ -207,7 +208,7 @@ async function main() {
   assert.ok(daily.forYouCount >= 1, 'interest-matching tasks are flagged for you');
   assert.ok(daily.tasks[0].forYou, 'for-you tasks rise to the top');
   const forYouIds = daily.tasks.filter((t) => t.forYou).map((t) => t.activityId);
-  assert.ok(forYouIds.every((id) => ['coffee', 'hiking', 'live-music'].includes(id)), 'for-you tasks come from the listed interests');
+  assert.ok(forYouIds.every((id) => ['coffee', 'hike', 'live'].includes(id)), 'for-you tasks come from the listed interests');
   step(`answers deal ${daily.tasks.length} tasks (${daily.forYouCount} for you: ${forYouIds.join(', ')})`);
 
   // --- the same answers deal the same tasks to someone else
@@ -226,7 +227,7 @@ async function main() {
       availability: 'weekends',
       area: 'north',
       lookingFor: 'activity-partner',
-      interests: ['coffee', 'hiking', 'live-music'],
+      interests: ['coffee', 'hike', 'live'],
     }),
   });
   assert.equal(twinAnswers.status, 200, 'twin answers stored');
@@ -250,7 +251,7 @@ async function main() {
     'every remaining card shares a listed interest',
   );
   const similarShared = similarDeck.data.cards[0].sharedInterests.map((i) => i.id);
-  assert.ok(similarShared.every((id) => ['coffee', 'hiking', 'live-music'].includes(id)));
+  assert.ok(similarShared.every((id) => ['coffee', 'hike', 'live'].includes(id)));
   await call('/api/settings', { method: 'PATCH', body: { similarOnly: false } });
   step(`similar-to-you wall shows ${similarDeck.data.cards.length} people sharing ${similarShared.join(', ')}`);
 
