@@ -34,7 +34,12 @@ import {
   validatePrefs,
   venuesFor,
 } from './activities.js';
-import { ensureSettings, settingsState, validateSettingsPatch } from './settings.js';
+import {
+  DEFAULT_SETTINGS,
+  ensureSettings,
+  settingsState,
+  validateSettingsPatch,
+} from './settings.js';
 import {
   ARCHETYPES,
   AVATARS,
