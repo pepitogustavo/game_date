@@ -43,7 +43,11 @@ export default function AuthScreen({ onAuthed, toast }) {
         <h1 className="pixel auth-logo">
           HEART<span>QUEST</span>
         </h1>
-        <p className="auth-sub">A dating game. Swipe cards, build chemistry, unlock legendary matches.</p>
+        <p className="auth-sub">
+          Turn your dating life into an adventure. Meet new people worldwide through interactive
+          challenges, personality-driven mini-games, and immersive social quests designed to spark
+          real connections.
+        </p>
       </header>
 
       <div className="auth-tabs" role="tablist">
