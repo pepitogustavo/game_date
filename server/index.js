@@ -6,6 +6,21 @@ import { fileURLToPath } from 'node:url';
 
 import { db, loadStore, persist, persistNow } from './store.js';
 import {
+  PLAN,
+  WEBHOOK_EVENTS,
+  applySubscriptionToPlayer,
+  billingConfig,
+  createCheckoutSession,
+  createPortalSession,
+  defaultMembership,
+  ensureMembership,
+  membershipState,
+  refreshFromStripe,
+  requiresSubscription,
+  verifyWebhookSignature,
+} from './billing.js';
+import { NO_PHOTO_POLICY, profileMeta, validateProfilePatch } from './profile.js';
+import {
   ARCHETYPES,
   AVATARS,
   CHARACTERS,
@@ -43,6 +58,54 @@ const HOST = '0.0.0.0';
 loadStore();
 
 const app = express();
+app.set('trust proxy', true);
+
+/* --------------------------------------------------------- billing webhook */
+// Mounted before the JSON parser: the signature is checked against the raw body.
+app.post('/api/billing/webhook', express.raw({ type: '*/*', limit: '256kb' }), (req, res) => {
+  const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+  const check = verifyWebhookSignature(raw, req.headers['stripe-signature']);
+  if (!check.ok) {
+    const status = check.reason === 'webhook_unconfigured' ? 503 : 400;
+    return res.status(status).json({ received: false, reason: check.reason });
+  }
+
+  let event;
+  try {
+    event = JSON.parse(raw);
+  } catch {
+    return res.status(400).json({ received: false, reason: 'bad_payload' });
+  }
+  if (!WEBHOOK_EVENTS.includes(event.type)) return res.json({ received: true, ignored: event.type });
+
+  try {
+    const object = event.data?.object || {};
+    const isSubscriptionEvent = object.object === 'subscription';
+    const subscriptionId =
+      typeof object.subscription === 'string' ? object.subscription : isSubscriptionEvent ? object.id : null;
+    const playerId = object.metadata?.playerId || object.client_reference_id || null;
+    const player = (playerId ? db.players[playerId] : null) || findPlayerBySubscription(subscriptionId);
+
+    if (!player) return res.json({ received: true, matched: false });
+
+    if (isSubscriptionEvent) {
+      applySubscriptionToPlayer(player, object);
+    } else {
+      // checkout.session.completed / invoice.payment_failed carry ids only;
+      // the subscription object stays the source of truth for entitlement.
+      const m = ensureMembership(player);
+      if (typeof object.customer === 'string') m.stripeCustomerId = object.customer;
+      if (subscriptionId) m.stripeSubscriptionId = subscriptionId;
+      m.updatedAt = Date.now();
+    }
+    persist();
+    return res.json({ received: true, matched: true });
+  } catch (err) {
+    console.error('[billing] webhook failed:', err.message);
+    return res.status(500).json({ received: false, reason: 'handler_error' });
+  }
+});
+
 app.use(express.json({ limit: '32kb' }));
 
 /* ------------------------------------------------------------------ helpers */
@@ -59,12 +122,20 @@ function findPlayerByName(nameKey) {
   return Object.values(db.players).find((p) => p.nameKey === nameKey) || null;
 }
 
+function findPlayerBySubscription(subscriptionId) {
+  if (!subscriptionId) return null;
+  return (
+    Object.values(db.players).find((p) => p.membership?.stripeSubscriptionId === subscriptionId) || null
+  );
+}
+
 function publicPlayer(player) {
   const lvl = levelInfo(player.xp);
   return {
     id: player.id,
     name: player.name,
     avatar: player.avatar,
+    bio: player.bio || '',
     archetype: player.archetype,
     stats: player.stats,
     level: lvl.level,
@@ -114,6 +185,19 @@ function auth(req, res, next) {
   next();
 }
 
+/** Play routes need an active subscription once payments are connected. */
+function requireMembership(req, res, next) {
+  const player = req.player;
+  if (!requiresSubscription(player)) return next();
+  return fail(
+    res,
+    402,
+    'subscription_required',
+    `Heart Quest is ${PLAN.priceLabel}/${PLAN.interval}. Subscribe to keep playing.`,
+    { billing: membershipState(player) },
+  );
+}
+
 function createMatch(player, character) {
   const match = {
     id: crypto.randomUUID(),
@@ -136,6 +220,8 @@ function playerState(player) {
     player: publicPlayer(player),
     quests: questState(player),
     achievements: achievementState(player),
+    billing: membershipState(player),
+    profile: profileMeta(),
   };
 }
 
@@ -167,6 +253,7 @@ app.post('/api/auth/signup', (req, res) => {
     nameKey,
     codeHash: hashCode(nameKey, code),
     avatar,
+    bio: '',
     archetype,
     stats: { ...ARCHETYPES[archetype].stats },
     xp: 0,
@@ -180,6 +267,7 @@ app.post('/api/auth/signup', (req, res) => {
     swiped: [],
     achievements: [],
     legendaryMatch: false,
+    membership: defaultMembership(),
     quests: { date: todayKey(), progress: { swipes: 0, likes: 0, matches: 0, messages: 0, supers: 0 }, claimed: [] },
   };
   ensureQuests(player);
@@ -239,7 +327,7 @@ function shopState() {
 
 /* --------------------------------------------------------------------- deck */
 
-app.get('/api/deck', auth, (req, res) => {
+app.get('/api/deck', auth, requireMembership, (req, res) => {
   const player = req.player;
   const available = CHARACTERS.filter((c) => !player.swiped.includes(c.id));
   const cards = shuffle(available).map((c) => ({
@@ -257,7 +345,7 @@ app.get('/api/deck', auth, (req, res) => {
   });
 });
 
-app.post('/api/swipe', auth, (req, res) => {
+app.post('/api/swipe', auth, requireMembership, (req, res) => {
   const player = req.player;
   const charId = String(req.body?.charId || '');
   const dir = String(req.body?.dir || '');
@@ -334,12 +422,12 @@ app.post('/api/swipe', auth, (req, res) => {
 
 /* ------------------------------------------------------------------ matches */
 
-app.get('/api/matches', auth, (req, res) => {
+app.get('/api/matches', auth, requireMembership, (req, res) => {
   const player = req.player;
   res.json({ matches: playerMatches(player).map(matchSummary) });
 });
 
-app.get('/api/matches/:id', auth, (req, res) => {
+app.get('/api/matches/:id', auth, requireMembership, (req, res) => {
   const player = req.player;
   const match = db.matches[req.params.id];
   if (!match || match.playerId !== player.id) return fail(res, 404, 'no_match', 'Match not found.');
@@ -360,7 +448,7 @@ app.get('/api/matches/:id', auth, (req, res) => {
   });
 });
 
-app.post('/api/matches/:id/messages', auth, (req, res) => {
+app.post('/api/matches/:id/messages', auth, requireMembership, (req, res) => {
   const player = req.player;
   const match = db.matches[req.params.id];
   if (!match || match.playerId !== player.id) return fail(res, 404, 'no_match', 'Match not found.');
@@ -399,7 +487,7 @@ app.post('/api/matches/:id/messages', auth, (req, res) => {
   });
 });
 
-app.post('/api/matches/:id/gift', auth, (req, res) => {
+app.post('/api/matches/:id/gift', auth, requireMembership, (req, res) => {
   const player = req.player;
   const match = db.matches[req.params.id];
   if (!match || match.playerId !== player.id) return fail(res, 404, 'no_match', 'Match not found.');
@@ -420,7 +508,7 @@ app.post('/api/matches/:id/gift', auth, (req, res) => {
 
 /* --------------------------------------------------------------- shop/quests */
 
-app.post('/api/shop', auth, (req, res) => {
+app.post('/api/shop', auth, requireMembership, (req, res) => {
   const player = req.player;
   const item = String(req.body?.item || '');
   const levelBefore = levelInfo(player.xp).level;
@@ -446,7 +534,7 @@ app.post('/api/shop', auth, (req, res) => {
   res.json({ levelUp: levelAfter > levelBefore ? levelAfter : 0, achievements, ...playerState(player) });
 });
 
-app.post('/api/quests/claim', auth, (req, res) => {
+app.post('/api/quests/claim', auth, requireMembership, (req, res) => {
   const player = req.player;
   const id = String(req.body?.id || '');
   const quests = ensureQuests(player);
@@ -468,6 +556,64 @@ app.post('/api/quests/claim', auth, (req, res) => {
     achievements,
     ...playerState(player),
   });
+});
+
+/* ---------------------------------------------------------------- billing */
+
+app.get('/api/billing', auth, (req, res) => {
+  res.json({ billing: membershipState(req.player) });
+});
+
+app.post('/api/billing/checkout', auth, async (req, res) => {
+  try {
+    const session = await createCheckoutSession(req.player, req);
+    persist();
+    return res.json({ url: session.url, id: session.id, billing: membershipState(req.player) });
+  } catch (err) {
+    return fail(res, err.status || 500, err.code || 'billing_error', err.message);
+  }
+});
+
+app.post('/api/billing/portal', auth, async (req, res) => {
+  try {
+    const session = await createPortalSession(req.player, req);
+    return res.json({ url: session.url });
+  } catch (err) {
+    return fail(res, err.status || 500, err.code || 'billing_error', err.message);
+  }
+});
+
+app.post('/api/billing/refresh', auth, async (req, res) => {
+  try {
+    await refreshFromStripe(req.player);
+    persist();
+    return res.json({ billing: membershipState(req.player), ...playerState(req.player) });
+  } catch (err) {
+    return fail(res, err.status || 502, err.code || 'billing_error', err.message);
+  }
+});
+
+/* ---------------------------------------------------------------- profile */
+
+app.get('/api/profile/policy', (req, res) => {
+  res.json({ policy: NO_PHOTO_POLICY, ...profileMeta() });
+});
+
+app.patch('/api/profile', auth, (req, res) => {
+  const { value, error } = validateProfilePatch(req.body || {});
+  if (error) return fail(res, 400, error.code, error.message);
+
+  const player = req.player;
+  // The player name is the sign-in key (it salts the secret code hash).
+  if (value.name !== undefined) {
+    return fail(res, 400, 'name_locked', 'Player names are locked — they are your sign-in key.');
+  }
+
+  if (value.avatar !== undefined) player.avatar = value.avatar;
+  if (value.bio !== undefined) player.bio = value.bio;
+  persist();
+
+  return res.json({ profile: { avatar: player.avatar, bio: player.bio || '' }, ...playerState(player) });
 });
 
 /* --------------------------------------------------------------- leaderboard */
@@ -507,7 +653,16 @@ app.get('/api/characters', auth, (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, players: Object.keys(db.players).length, matches: Object.keys(db.matches).length, quests: QUESTS.length });
+  res.json({
+    ok: true,
+    players: Object.keys(db.players).length,
+    matches: Object.keys(db.matches).length,
+    quests: QUESTS.length,
+    billingConfigured: billingConfig().configured,
+    price: PLAN.priceLabel,
+    interval: PLAN.interval,
+    trialDays: PLAN.trialDays,
+  });
 });
 
 /* --------------------------------------------------------------------- serve */
