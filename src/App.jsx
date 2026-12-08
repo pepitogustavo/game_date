@@ -10,6 +10,7 @@ import ProfileScreen from './components/ProfileScreen.jsx';
 import MatchOverlay from './components/MatchOverlay.jsx';
 import Paywall from './components/Paywall.jsx';
 import MapScreen from './components/MapScreen.jsx';
+import PhotoCapture from './components/PhotoCapture.jsx';
 
 const TABS = [
   { id: 'deck', label: 'SWIPE', icon: '🃏' },
@@ -249,6 +250,19 @@ export default function App() {
     );
   }
 
+  const photo = me.player.photo || { hasPhoto: false, confirmed: false };
+
+  if (!photo.confirmed) {
+    return (
+      <div className="app-shell">
+        <div className="frame">
+          <PhotoCapture me={me} onDone={refreshMe} onLogout={logout} />
+        </div>
+        <Toasts toasts={toasts} />
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <div className="frame">
@@ -301,6 +315,7 @@ export default function App() {
                   onCheckout={startCheckout}
                   onOpenPortal={openPortal}
                   billingBusy={billingBusy}
+                  refreshMe={refreshMe}
                 />
               )}
             </>
