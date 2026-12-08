@@ -167,7 +167,7 @@ export default function DeckScreen({ me, applyState, toast, refreshMe, onMatch }
   return (
     <div className="deck">
       <div className="deck-meta">
-        <span className="pixel deck-count">{deck?.remaining ?? cards.length} CARDS LEFT</span>
+        <span className="pixel deck-count">{cards.length} CARDS LEFT</span>
         <span className="deck-hint">drag · ← pass · → like · ↑ super</span>
       </div>
 
