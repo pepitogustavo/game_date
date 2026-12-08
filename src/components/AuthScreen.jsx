@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { api } from '../api.js';
 
 const CLASSES = [
-  { id: 'charmer', label: 'Charmer', emoji: '💖', stats: 'Charm 8 · Wit 6 · Adventure 5', blurb: 'Chemistry comes easy. Legendary cards notice you.' },
-  { id: 'tactician', label: 'Tactician', emoji: '🧠', stats: 'Wit 8 · Charm 6 · Adventure 5', blurb: 'Read the card, pick the line, win the match.' },
-  { id: 'explorer', label: 'Explorer', emoji: '🧭', stats: 'Adventure 8 · Charm 6 · Wit 5', blurb: 'Adventurous hearts always swipe back.' },
+  { id: 'charmer', label: 'Charmer', stats: 'Charm 8 · Wit 6 · Adventure 5', blurb: 'Chemistry comes easily. Legendary matches notice you first.' },
+  { id: 'tactician', label: 'Tactician', stats: 'Wit 8 · Charm 6 · Adventure 5', blurb: 'You read the room, pick the line, and win the match.' },
+  { id: 'explorer', label: 'Explorer', stats: 'Adventure 8 · Charm 6 · Wit 5', blurb: 'You turn a plan into a story worth telling.' },
 ];
 
-const HIGHLIGHTS = ['🌍 Worldwide map', '📸 Verified real photos', '📅 Real meetups'];
+const HIGHLIGHTS = ['Live world map of real activities', 'Verified photos only — no AI, no avatars', 'Meetups you both plan and confirm'];
 
 export default function AuthScreen({ onAuthed, toast, onExplore }) {
   const [mode, setMode] = useState('signup');
@@ -53,18 +53,20 @@ export default function AuthScreen({ onAuthed, toast, onExplore }) {
   return (
     <div className="auth">
       <header className="auth-hero">
-        <p className="auth-kicker">INSERT HEART TO PLAY</p>
+        <p className="auth-kicker">Membership dating</p>
         <h1 className="auth-logo">
-          HEART<span>QUEST</span>
+          Heart<span>Quest</span>
         </h1>
         <p className="auth-sub">
-          Turn your dating life into an adventure. Meet new people worldwide through interactive
-          challenges, personality-driven mini-games, and immersive social quests designed to spark
-          real connections.
+          Meet people through things you actually want to do. Pick a quest, see who chose the
+          same one, and plan a real date in a real place.
         </p>
         <ul className="auth-features">
           {HIGHLIGHTS.map((item) => (
-            <li key={item}>{item}</li>
+            <li key={item}>
+              <span className="auth-check" aria-hidden="true">✓</span>
+              {item}
+            </li>
           ))}
         </ul>
       </header>
@@ -77,7 +79,7 @@ export default function AuthScreen({ onAuthed, toast, onExplore }) {
           className={`chip ${mode === 'signup' ? 'is-active' : ''}`}
           onClick={() => { setMode('signup'); setError(''); }}
         >
-          NEW PLAYER
+          Create account
         </button>
         <button
           type="button"
@@ -86,17 +88,17 @@ export default function AuthScreen({ onAuthed, toast, onExplore }) {
           className={`chip ${mode === 'login' ? 'is-active' : ''}`}
           onClick={() => { setMode('login'); setError(''); }}
         >
-          CONTINUE
+          Sign in
         </button>
       </div>
 
       <form className="auth-form" onSubmit={submit}>
         <label className="field">
-          <span className="field-label">PLAYER NAME</span>
+          <span className="field-label">Display name</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="SwipeMaster"
+            placeholder="Your first name"
             maxLength={16}
             autoComplete="username"
             required
@@ -104,7 +106,7 @@ export default function AuthScreen({ onAuthed, toast, onExplore }) {
         </label>
 
         <label className="field">
-          <span className="field-label">SECRET CODE (4–8 DIGITS)</span>
+          <span className="field-label">Secret code (4–8 digits)</span>
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
@@ -118,15 +120,15 @@ export default function AuthScreen({ onAuthed, toast, onExplore }) {
         {mode === 'signup' && (
           <>
             <div className="field">
-              <span className="field-label">YOUR PHOTO</span>
+              <span className="field-label">Your photo</span>
               <p className="editor-hint">
-                No avatars and no AI images. Right after sign-up you take one real photo with your camera,
-                and it is checked before anyone can see it.
+                No avatars and no AI images. Right after you sign up you take one photo with your
+                camera, and it is reviewed before anyone can see it.
               </p>
             </div>
 
             <div className="field">
-              <span className="field-label">CHOOSE YOUR CLASS</span>
+              <span className="field-label">Playing style</span>
               <div className="class-list">
                 {CLASSES.map((c) => (
                   <button
@@ -136,7 +138,7 @@ export default function AuthScreen({ onAuthed, toast, onExplore }) {
                     onClick={() => setArchetype(c.id)}
                     aria-pressed={archetype === c.id}
                   >
-                    <span className="class-emoji">{c.emoji}</span>
+                    <span className="class-mark" aria-hidden="true">{c.label.slice(0, 1)}</span>
                     <span className="class-info">
                       <strong>{c.label}</strong>
                       <em>{c.stats}</em>
@@ -152,24 +154,28 @@ export default function AuthScreen({ onAuthed, toast, onExplore }) {
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <button type="submit" className="btn btn--primary btn--wide" disabled={busy}>
-          {busy ? 'LOADING…' : mode === 'signup' ? 'START GAME' : 'CONTINUE GAME'}
+          {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
         </button>
+
+        <p className="auth-price">
+          <strong>$12.99</strong> / month after your 7-day trial · cancel anytime
+        </p>
       </form>
 
       <p className="auth-hint">
         {mode === 'signup'
-          ? 'Your secret code is your save file. Write it down — you need it to continue.'
-          : 'Enter the same name and code you used when you created your player.'}
+          ? 'Your secret code is your key to this account. Keep it somewhere safe — you need it to sign back in.'
+          : 'Enter the same name and code you used when you created your account.'}
       </p>
 
       {onExplore && (
         <button type="button" className="world-ghost auth-explore" onClick={onExplore}>
-          🌍 SEE THE LIVE WORLD MAP FIRST
+          See the live world map
         </button>
       )}
 
       <button type="button" className="world-ghost auth-demo" onClick={startDemo} disabled={busy}>
-        🎟️ FREE DEMO PASS — LOOK AROUND
+        Explore with a free demo pass
       </button>
     </div>
   );

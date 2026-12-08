@@ -5,6 +5,7 @@ import './styles.css';
 import './theme-v2.css';
 import './photos.css';
 import './persona.css';
+import './pro.css';
 import { installScreenGuard } from './secure.js';
 
 installScreenGuard();

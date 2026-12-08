@@ -24,7 +24,6 @@ export default function Hud({ me, refreshMe, onOpenQuests, onOpenBilling }) {
     });
   }, [full, remaining, refreshMe]);
 
-  const xpPct = Math.min(100, Math.round((player.xpIntoLevel / player.xpForNext) * 100));
   const energyPct = Math.max(0, Math.min(100, Math.round((player.energy / player.energyMax) * 100)));
 
   return (
@@ -40,14 +39,20 @@ export default function Hud({ me, refreshMe, onOpenQuests, onOpenBilling }) {
           )}
           <div className="hud-name-wrap">
             <span className="hud-name">{player.name}</span>
-            <span className="hud-level pixel">LV {player.level}</span>
+            <span className="hud-meta">
+              Level {player.level} · {player.xpIntoLevel}/{player.xpForNext} XP
+            </span>
           </div>
         </div>
 
         <div className="hud-stats">
-          <span className="hud-chip" title="Coins">🪙 {player.coins}</span>
-          <button type="button" className="hud-chip hud-chip--btn" onClick={onOpenQuests} title="Streak">
-            🔥 {player.streak}
+          <button type="button" className="hud-chip hud-chip--btn" onClick={onOpenQuests} title="Coins">
+            <span className="hud-chip-value">{player.coins}</span>
+            <span className="hud-chip-label">coins</span>
+          </button>
+          <button type="button" className="hud-chip hud-chip--btn" onClick={onOpenQuests} title="Daily streak">
+            <span className="hud-chip-value">{player.streak}</span>
+            <span className="hud-chip-label">day streak</span>
           </button>
           {membership && (
             <button
@@ -58,9 +63,9 @@ export default function Hud({ me, refreshMe, onOpenQuests, onOpenBilling }) {
             >
               {membership.entitled
                 ? membership.status === 'trialing'
-                  ? `🎟️ TRIAL ${membership.trialDaysLeft}d`
-                  : '⭐ MEMBER'
-                : '🔒 SUBSCRIBE'}
+                  ? `Trial · ${membership.trialDaysLeft}d`
+                  : 'Member'
+                : 'Subscribe'}
             </button>
           )}
         </div>
@@ -68,24 +73,20 @@ export default function Hud({ me, refreshMe, onOpenQuests, onOpenBilling }) {
 
       <div className="hud-bars">
         <div className="bar bar--xp" aria-label={`Experience ${player.xpIntoLevel} of ${player.xpForNext}`}>
-          <div className="bar-fill" style={{ width: `${xpPct}%` }} />
-          <span className="bar-label pixel">
-            {player.xpIntoLevel}/{player.xpForNext} XP
-          </span>
+          <div className="bar-fill" style={{ width: `${Math.min(100, Math.round((player.xpIntoLevel / player.xpForNext) * 100))}%` }} />
         </div>
       </div>
 
       <div className="hud-hearts">
         <div className="energy" aria-label={`Hearts ${player.energy} of ${player.energyMax}`}>
-          <span className="energy-icon" aria-hidden="true">♥</span>
           <div className="energy-track">
             <div className="energy-fill" style={{ width: `${energyPct}%` }} />
           </div>
           <span className="energy-value">
-            {player.energy}/{player.energyMax}
+            {player.energy}/{player.energyMax} hearts
           </span>
+          {!full && <span className="energy-next">+1 in {formatSeconds(remaining)}</span>}
         </div>
-        {!full && <span className="energy-next">next in {formatSeconds(remaining)}</span>}
       </div>
     </header>
   );
